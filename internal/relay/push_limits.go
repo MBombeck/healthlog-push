@@ -119,6 +119,23 @@ func (r *Relay) relayGateLocked(s *instState, it *wire.Item, now time.Time) (Ite
 	return ItemResult{}, true
 }
 
+// activityRefusals are the values of hlp_activity_refused_total: which check refused a Live Activity item.
+var activityRefusals = []string{"provisional", "binding_key", "statement"}
+
+// activityRefusal names the check a Live Activity item fails, or returns "": the binding is still provisional,
+// the item's binding key is not the bound one, or its activity statement does not verify.
+func activityRefusal(b *store.Binding, it *wire.Item, host, instanceID string, now int64) string {
+	switch {
+	case b.State == store.StateProvisional:
+		return "provisional"
+	case !bytes.Equal(b.KeyHash, keyHash(it.BindingKey)):
+		return "binding_key"
+	case !it.VerifyActivity(host, instanceID, now):
+		return "statement"
+	}
+	return ""
+}
+
 // deviceGate refuses an item while Apple throttles the device for its class, and a Live Activity end
 // without a valid activity statement by the binding key.
 func (r *Relay) deviceGate(s *instState, b *store.Binding, dq *devQuota, it *wire.Item, now time.Time) (ItemResult, bool) {
@@ -126,7 +143,8 @@ func (r *Relay) deviceGate(s *instState, b *store.Binding, dq *devQuota, it *wir
 		return itemRetry(it.Ref, http.StatusTooManyRequests, "device_quota", "device", until.Sub(now)), false
 	}
 	if it.Class == wire.ClassLiveActivity {
-		if b.State == store.StateProvisional || !bytes.Equal(b.KeyHash, keyHash(it.BindingKey)) || !it.VerifyActivity(r.cfg.Host, s.rec.ID, now.Unix()) {
+		if why := activityRefusal(b, it, r.cfg.Host, s.rec.ID, now.Unix()); why != "" {
+			r.Metrics.Inc("hlp_activity_refused_total", "why", why)
 			return itemErr(it.Ref, http.StatusForbidden, "activity_refused"), false
 		}
 		return activityGate(b, it, now)
