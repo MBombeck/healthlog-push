@@ -152,6 +152,7 @@ func (r *Relay) describeOperational() {
 	m.Help("hlp_queue_depth", "Jobs waiting in the send queue.")
 	m.Help("hlp_liveactivity_priority_total", "Live Activity pushes by Apple priority.")
 	m.Help("hlp_silent_budget_refused_total", "Background pushes refused by a silent budget, sync or wake.")
+	m.Help("hlp_activity_refused_total", "Live Activity items refused, by the check that refused them.")
 	m.Help("hlp_deliveries_by_key_slot_total", "Accepted deliveries by the pinned slot of the relay identity key.")
 	m.Help("hlp_registrations_rejected_total", "Refused new registrations by reason.")
 	m.Help("hlp_rate_limited_total", "Requests refused by a rate limit, by surface.")
@@ -176,6 +177,9 @@ func (r *Relay) describeOperational() {
 	}
 	for _, k := range []string{"sync", "wake"} {
 		m.Add("hlp_silent_budget_refused_total", 0, "kind", k)
+	}
+	for _, w := range activityRefusals {
+		m.Add("hlp_activity_refused_total", 0, "why", w)
 	}
 	for _, s := range identitySlots {
 		m.Add("hlp_deliveries_by_key_slot_total", 0, "slot", s)
