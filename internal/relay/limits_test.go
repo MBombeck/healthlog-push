@@ -338,6 +338,9 @@ func TestProvisionalGetsSilentAndKeepsItsBudgetAcrossRebind(t *testing.T) {
 	if res := a.push1(d.activity("la", a.id, bytes.Repeat([]byte{0x77}, 32), h.clk.Now().Unix())); res.Error != "activity_refused" {
 		t.Fatalf("Live Activity to a provisional binding: %+v", res)
 	}
+	if v := live(t, h)[`hlp_activity_refused_total{why="provisional"}`]; v != 1 {
+		t.Errorf("provisional refusals: %v, want 1", v)
+	}
 	if res := a.push1(silentItem("r0", d)); res.Result != "accepted" {
 		t.Fatalf("silent to a provisional binding after the return: %+v", res)
 	}

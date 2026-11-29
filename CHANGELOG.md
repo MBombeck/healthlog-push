@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- `hlp_activity_refused_total{why}` counts the Live Activity items refused with `activity_refused` by the check that refused them: a binding still provisional, a binding key other than the bound one, or an activity statement that does not verify. The answer to the instance stays the same; the operator can now tell an instance whose statements do not match its binding from a binding that is not active yet.
+
 ## [1.0.11] - 2026-11-26
 
 v1.0.10 was never published; its fix is part of this release.
