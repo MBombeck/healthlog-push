@@ -12,13 +12,13 @@ ansible-core==2.22.0 \
     --hash=sha256:8285d4cc81c3e3eb2d954e75531724fe0ae154d228475638123451f034a74657 \
     --hash=sha256:bf50b4a0cfa985e30585c7ba301897ea7050d224ca49d2816cab10e33a160e1c
     # via
-    #   -r .github/deploy-lint-requirements.in
+    #   -r deploy-lint-requirements.in
     #   ansible-compat
     #   ansible-lint
-ansible-lint==26.11.0 \
-    --hash=sha256:74813203aa5450d720c3d86b9d0d4ddc51d30e36ac69e1f0d9f7650f5a3b5dd3 \
-    --hash=sha256:b778ea87fa873384b373e8c3fe53a06b3acc7b72ac283e2d2070f76fdf9f8358
-    # via -r .github/deploy-lint-requirements.in
+ansible-lint==26.11.1 \
+    --hash=sha256:4264fcad6c1e9eb4f1d8ee369302d0d908e9397338f3fb20814071cae5ad2d4f \
+    --hash=sha256:c1d2c1cec0448ffae4df0d8960114936c403343fe988dccd9e609726fe851ffa
+    # via -r deploy-lint-requirements.in
 attrs==26.1.0 \
     --hash=sha256:c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309 \
     --hash=sha256:d03ceb89cb322a8fd706d4fb91940737b6642aa36998fe130a9bc96c985eff32
@@ -717,5 +717,5 @@ yamllint==1.38.0 \
     --hash=sha256:09e5f29531daab93366bb061e76019d5e91691ef0a40328f04c927387d1d364d \
     --hash=sha256:fc394a5b3be980a4062607b8fdddc0843f4fa394152b6da21722f5d59013c220
     # via
-    #   -r .github/deploy-lint-requirements.in
+    #   -r deploy-lint-requirements.in
     #   ansible-lint
