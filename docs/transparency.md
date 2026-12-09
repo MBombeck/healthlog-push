@@ -84,6 +84,7 @@ The operator's monitoring keeps the scraped values for **6 months**, then delete
 | `hlp_queue_depth` | jobs waiting in the send queue | none | capacity | every 5 min |
 | `hlp_queue_dropped_total` | jobs dropped after waiting too long in the queue | none | capacity | every 5 min |
 | `hlp_silent_budget_refused_total` | background pushes refused by a silent budget | `kind` (sync: the device's hourly budget or a relay-wide pause; wake: the once-a-day challenge) | seeing whether the budgets are too tight or are being pressed | every 5 min |
+| `hlp_activity_refused_total` | Live Activity items refused with `activity_refused` | `why` (provisional: the binding has no accepted push yet; binding_key: the item names another key than the bound one; statement: the activity statement does not verify or is too old) | telling an instance whose statements do not match its binding from a binding that is not active yet | every 5 min |
 | `hlp_silent_paused_total` | times silent pushes were paused for everyone after Apple throttled | none | an alarm about Apple throttling | every 5 min |
 | `hlp_rate_limited_total` | requests refused by a rate limit | `surface` (instance_requests, registration, app_global, app_device, push) | which limit is hit, without saying by whom | every 5 min |
 | `hlp_deliveries_by_key_slot_total` | accepted deliveries | `slot` (current, next, emergency, unpinned) | confirming during a key rotation which pinned identity key the relay runs with | every 5 min |

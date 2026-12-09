@@ -265,6 +265,11 @@ func TestLiveActivityEnd(t *testing.T) {
 	if res := i.push1(d.activity("la4", i.id, la, now-13*3600)); res.Error != "activity_refused" {
 		t.Fatalf("statement older than 12 h: %+v", res)
 	}
+	m := live(t, h)
+	if m[`hlp_activity_refused_total{why="binding_key"}`] != 1 || m[`hlp_activity_refused_total{why="statement"}`] != 1 {
+		t.Errorf("refusals by check: binding_key %v, statement %v; want 1 each",
+			m[`hlp_activity_refused_total{why="binding_key"}`], m[`hlp_activity_refused_total{why="statement"}`])
+	}
 	h.apns.setAnswer(func(string, apnsReq) (int, string) { return 410, "Unregistered" })
 	if res := i.push1(d.activity("la5", i.id, la, now)); res.Result != "activity_gone" {
 		t.Fatalf("LA unregistered: %+v", res)

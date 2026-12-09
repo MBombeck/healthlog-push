@@ -260,6 +260,7 @@ func labelValues() map[string][]string {
 		"kind":       append(slices.Clone(pushKinds), "sync", "wake"),
 		"answer":     {"replayed", "joined"},
 		"priority":   {"5", "10"},
+		"why":        activityRefusals,
 		"slot":       identitySlots,
 		"surface":    rateSurfaces,
 		"connection": {connNew, connReused},
