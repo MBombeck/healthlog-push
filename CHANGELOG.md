@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [1.0.12] - 2026-12-11
+
 ### Added
 
 - `hlp_activity_refused_total{why}` counts the Live Activity items refused with `activity_refused` by the check that refused them: a binding still provisional, a binding key other than the bound one, or an activity statement that does not verify. The answer to the instance stays the same; the operator can now tell an instance whose statements do not match its binding from a binding that is not active yet.
@@ -597,6 +599,7 @@ First release.
   `HLP_MIN_CLIENT_VERSION`; the admin socket default follows `HLP_DATA_DIR` for server and client; a failing
   listener makes the process exit with an error.
 
+[1.0.12]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.12
 [1.0.11]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.11
 [1.0.9]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.9
 [1.0.8]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.8
