@@ -154,6 +154,10 @@ entry here.
 
 Newest first:
 
+- **2026-12-11** Relay v1.0.12, deployed to the hosted relay on 2026-12-11. No key rotation and no
+  deprecation. Built with Go 1.27.5, which fixes four standard-library advisories that were reachable under
+  1.27.4. Operators can now count Live Activity refusals by the check that refused them. Nothing changes in
+  the protocol.
 - **2026-12-11** Correction. The hosted relay has accepted new servers without an invite code since
   2026-11-23; this page did not say so until today. Its store started invite-only (v1.0.1 below) and was
   switched to open registration on that day. No key rotation and no deprecation; nothing changes in the
