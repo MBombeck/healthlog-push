@@ -692,7 +692,7 @@ Field meanings: [operations.md](operations.md#health).
 Signed.
 
 ```json
-{"version":"vX.Y.Z","commit":"<git commit>","imageDigest":"sha256:<64 hex>","binarySha256":"<64 hex>","platform":"linux/amd64","goVersion":"go1.27.4"}
+{"version":"vX.Y.Z","commit":"<git commit>","imageDigest":"sha256:<64 hex>","binarySha256":"<64 hex>","platform":"linux/amd64","goVersion":"go1.27.5"}
 ```
 
 `binarySha256` is the SHA-256 of the running executable, which the relay hashes itself at start (from
