@@ -154,6 +154,10 @@ entry here.
 
 Newest first:
 
+- **2026-12-11** Correction. The hosted relay has accepted new servers without an invite code since
+  2026-11-23; this page did not say so until today. Its store started invite-only (v1.0.1 below) and was
+  switched to open registration on that day. No key rotation and no deprecation; nothing changes in the
+  protocol. Invite-only stays available as a brake against abuse, and a switch back would be listed here.
 - **2026-11-26** Relay v1.0.11, deployed to the hosted relay on 2026-11-26. No key rotation and no
   deprecation. For clients: device, update and push-to-start tokens of up to 512 hex characters are
   accepted (the cap was 200). The HealthLog brand images are pinned, so the hosted relay signs Wallet passes

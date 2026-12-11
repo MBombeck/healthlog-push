@@ -11,6 +11,15 @@ Using the relay is voluntary and takes two steps. The operator of a HealthLog se
 for that server, then every person decides in their own app. The app creates its keys and asks for a binding
 only after that consent.
 
+The hosted relay takes every HealthLog server whose operator switches it on, without an invite code; it has
+done so since 2026-11-23. Invite-only registration (`admin registration invite`) stays available as a brake
+against abuse. Servers already registered keep working if it is ever switched on, and the change would be
+listed in [transparency.md](transparency.md).
+
+What the hosted relay runs and how it performs can be checked from outside: `/version` reports the release,
+its image digest and the hash of the running binary ([verify.md](verify.md)), and `/stats` publishes day
+totals for the last 7 and 30 days while at least three servers use it ([api.md](api.md#get-stats)).
+
 The relay only carries what a registered server sends to its own bound devices. The operator never sends
 anything through it: no announcements, no update notices, no messages of any kind.
 
