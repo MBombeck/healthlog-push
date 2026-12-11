@@ -10,6 +10,15 @@ All notable changes to this project are documented in this file. The format foll
 
 - `hlp_activity_refused_total{why}` counts the Live Activity items refused with `activity_refused` by the check that refused them: a binding still provisional, a binding key other than the bound one, or an activity statement that does not verify. The answer to the instance stays the same; the operator can now tell an instance whose statements do not match its binding from a binding that is not active yet.
 
+### Security
+
+- Go 1.27.5 (from 1.27.4), build image `golang:1.27.5-alpine` pinned by digest. govulncheck reports four
+  standard-library advisories as reachable under 1.27.4 (GO-2026-7052, GO-2026-7051, GO-2026-7049,
+  GO-2026-7038: CPU and memory exhaustion in `net/http`, `net/http/httputil` and `encoding/json`, and HTTP/2
+  connection pooling behind an HTTPS proxy); none remain under 1.27.5.
+- `golang.org/x/net` v0.64.0 (from v0.63.0) and `golang.org/x/crypto` v0.60.0 (from v0.59.0), which the new
+  `x/net` requires. govulncheck reported the `x/net` advisories as not reachable before the update.
+
 ## [1.0.11] - 2026-11-26
 
 v1.0.10 was never published; its fix is part of this release.
