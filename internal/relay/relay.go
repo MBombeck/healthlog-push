@@ -29,7 +29,7 @@ type instState struct {
 	pushMin       limits.Window
 	pushDay       limits.Window
 	badSig        *limits.Bucket
-	nonces        map[string]int64 // nonce to expiry (unix)
+	nonces        map[string]struct{} // nonces of the last 600 s; Relay.nonces holds their expiry
 	day           int
 	newBindings   int64
 	invalid       int64
@@ -77,7 +77,7 @@ type Relay struct {
 	devs          map[string]*devQuota
 	idem          map[string]*idemEntry
 	idemOrder     []string
-	nonceTotal    int
+	nonces        []heldNonce // of every instance, oldest first (nonces.go)
 	conflicts     map[string]*pendingConflict
 	activities    map[string]*activityQuota // per Live Activity update token MAC, cleared daily
 	lastTick      time.Time
@@ -127,12 +127,10 @@ type summary struct {
 	start     time.Time
 }
 
-// Idempotency and nonce bounds (spec/protocol.md).
+// Idempotency bounds (spec/protocol.md).
 const (
 	idemTTL           = 10 * time.Minute
 	idemMax           = 200000
-	noncePerInst      = 2000
-	nonceTotalMax     = 200000
 	challengeTTL      = 30 * time.Minute
 	conflictStaleDays = 7
 )
@@ -212,7 +210,7 @@ func (r *Relay) addInstance(in *store.Instance) {
 	now := r.cfg.Now()
 	s := &instState{
 		rec: in, reqMin: limits.Window{Size: time.Minute}, pushMin: limits.Window{Size: time.Minute},
-		pushDay: limits.Window{Size: fullDay}, nonces: map[string]int64{}, day: store.Day(now), wallet: newWalletWindows(),
+		pushDay: limits.Window{Size: fullDay}, nonces: map[string]struct{}{}, day: store.Day(now), wallet: newWalletWindows(),
 	}
 	tl := r.tierLimits(in)
 	s.badSig = limits.NewBucket(float64(tl.BadSignatureBurst), float64(tl.BadSignatureBurst)/60, now)

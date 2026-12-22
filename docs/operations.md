@@ -480,6 +480,7 @@ table does not list, or when the table names a log line the code does not write.
 | rising `hlp_registrations_total{result="limited"}` | registrations hit the per-address or global caps | abuse runbook; consider `admin registration invite` |
 | rising `hlp_auth_failures_total{reason="bad_signature"}` | requests with wrong signatures (counted at most at the rate of the per-instance `badSignatureBurst` bucket; nobody is refused because of it) | usually a misconfigured instance; sustained growth may be probing |
 | rising `hlp_body_budget_refused_total` | the 32 MiB budget for request bodies in flight was full; requests got `503 overloaded` | a body flood; check `hlp_connections_rejected_total` and the cloud firewall |
+| rising `hlp_nonce_store_refused_total` | the store of the last ten minutes' nonces was full (2000 of one instance or 200,000 of all); signed requests got `503 overloaded` | it empties by itself within ten minutes; if it stays, many instances send at their request limit at once: abuse runbook, consider `admin registration invite` |
 | rising `hlp_queue_dropped_total` or `hlp_push_total{result="queue_full"}` | the send queue refuses work | capacity or a slow Apple connection |
 | rising `hlp_connections_rejected_total` | connection caps reached | connection flood; the cloud firewall is the next lever |
 | jump in `hlp_http_errors_total` | the HTTP server discarded error lines (often TLS scans) | informational |

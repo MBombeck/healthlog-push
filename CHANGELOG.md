@@ -6,6 +6,14 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Fixed
+
+- The store of used nonces no longer fills up for good. A nonce was forgotten only when its own instance sent
+  again and already had 1,000 of them, while the relay-wide limit of 200,000 counted the expired ones of
+  everybody. With enough instances the limit would have been reached after some weeks and every signed request
+  of every instance answered `503 overloaded` until a restart. Expired nonces of all instances now go with the
+  next signed request or the minute tick. `hlp_nonce_store_refused_total` counts refusals for a full store.
+
 ### Security
 
 - A request body may nest at most 16 arrays and objects. The key check that reads a body first had no limit of

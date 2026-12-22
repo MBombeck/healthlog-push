@@ -100,7 +100,7 @@ stops at the first failure:
 | 5 | the instance is not revoked or suspended | `403 instance_revoked`, `403 instance_suspended` with `reason` |
 | 6 | the instance is within its requests-per-minute limit (every request that reaches this step counts, whatever its later result) | `429 instance_rate`, scope `instance`, with `limits` |
 | 7 | the nonce was not seen for this instance | `401 replayed` |
-| 8 | the nonce store has room (2000 per instance, 200000 in total) | `503 overloaded`, retry about 5 s |
+| 8 | the nonce store has room (2000 per instance, 200000 in total, counting only nonces that are still kept) | `503 overloaded`, retry about 5 s |
 | 9 | when the relay has a minimum server version configured: `HL-Client` parses and its version is not lower | `426 min_server_version` |
 
 The signature is always verified. Failed attempts are never a reason to refuse a request that verifies, so

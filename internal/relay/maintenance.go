@@ -87,6 +87,7 @@ func (r *Relay) Tick() {
 	r.mu.Lock()
 	r.flushLocked()
 	now := r.cfg.Now()
+	r.expireNoncesLocked(now)
 	for ch, pc := range r.conflicts {
 		if now.After(pc.expires) {
 			delete(r.conflicts, ch)

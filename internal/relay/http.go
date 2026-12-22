@@ -254,15 +254,14 @@ func (r *Relay) admitRequestLocked(s *instState, nonce string, now time.Time) (i
 		r.rateLimited(surfaceInstanceRequests)
 		return http.StatusTooManyRequests, &errBody{Error: "instance_rate", Scope: "instance", RetryAfter: jitter(s.reqMin.RetryAfter(now)), Limits: &tl}
 	}
+	r.expireNoncesLocked(now)
 	if _, seen := s.nonces[nonce]; seen {
 		return http.StatusUnauthorized, &errBody{Error: "replayed"}
 	}
-	r.pruneNonces(s, now)
-	if len(s.nonces) >= noncePerInst || r.nonceTotal >= nonceTotalMax {
+	if !r.rememberNonceLocked(s, nonce, now) {
+		r.Metrics.Inc("hlp_nonce_store_refused_total")
 		return http.StatusServiceUnavailable, &errBody{Error: "overloaded", RetryAfter: jitter(5 * time.Second)}
 	}
-	s.nonces[nonce] = now.Unix() + 2*wire.ClockSkew
-	r.nonceTotal++
 	return 0, nil
 }
 
@@ -275,18 +274,6 @@ func (r *Relay) clientTooOld(req *http.Request) bool {
 	}
 	_, ver, err := wire.ParseClient(req.Header.Get("HL-Client"))
 	return err != nil || slices.Compare(ver[:], minVer[:]) < 0
-}
-
-func (r *Relay) pruneNonces(s *instState, now time.Time) {
-	if len(s.nonces) < noncePerInst/2 {
-		return
-	}
-	for n, exp := range s.nonces {
-		if exp < now.Unix() {
-			delete(s.nonces, n)
-			r.nonceTotal--
-		}
-	}
 }
 
 func (r *Relay) rollInstanceDay(s *instState, now time.Time) {
