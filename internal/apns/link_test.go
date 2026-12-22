@@ -460,3 +460,32 @@ func TestExpiredTokenAsksForAFreshOne(t *testing.T) {
 		t.Fatalf("%d tokens on %d connections after the refresh, want the second on the first", n, len(s.prod.conns))
 	}
 }
+
+// TestUnrelatedKeyOpensAConnection: after a key change a live connection refuses the new key's token with
+// UnrelatedKeyIdInToken, and Apple's documentation asks for a new connection.
+func TestUnrelatedKeyOpensAConnection(t *testing.T) {
+	s := newSim(t)
+	s.accepted(false)
+	first := s.prod.tokens[0]
+	s.wait(31 * time.Minute)
+	stop := s.prod.refusing(http.StatusForbidden, "UnrelatedKeyIdInToken", func(tok string) bool { return tok != first })
+	if r := s.push(false); r.Outcome != ProviderInvalid {
+		t.Fatalf("%+v", r)
+	}
+	stop()
+	s.accepted(false)
+	if n := s.prod.check(t); n != 2 {
+		t.Fatalf("%d connections, want a second one for the new key", n)
+	}
+	// A connection that never took a token is not the reason, so a wrong key does not make the relay dial
+	// Apple anew with every push.
+	s.wait(31 * time.Minute)
+	s.start()
+	s.prod.refusing(http.StatusForbidden, "UnrelatedKeyIdInToken", func(string) bool { return true })
+	for range 5 {
+		s.push(false)
+	}
+	if n := s.prod.check(t); n != 3 {
+		t.Fatalf("%d connections after five more refusals, want 3", n)
+	}
+}

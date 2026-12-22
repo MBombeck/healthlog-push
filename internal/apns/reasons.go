@@ -5,6 +5,10 @@ import (
 	"slices"
 )
 
+// reasonUnrelatedKey is Apple's refusal of a token whose key differs in kind or environment from the one the
+// connection was used with before.
+const reasonUnrelatedKey = "UnrelatedKeyIdInToken"
+
 // knownReasons is the closed set of Apple reasons the relay reports or logs; anything else becomes "other".
 var knownReasons = map[string]bool{
 	"BadCollapseId": true, "BadDeviceToken": true, "BadExpirationDate": true, "BadMessageId": true,
@@ -12,9 +16,17 @@ var knownReasons = map[string]bool{
 	"IdleTimeout": true, "InvalidPushType": true, "MissingDeviceToken": true, "MissingTopic": true,
 	"PayloadEmpty": true, "TopicDisallowed": true, "BadCertificate": true, "BadCertificateEnvironment": true,
 	"ExpiredProviderToken": true, "Forbidden": true, "InvalidProviderToken": true, "MissingProviderToken": true,
-	"UnrelatedKeyIdInToken": true, "BadEnvironmentKeyInToken": true, "BadPath": true, "MethodNotAllowed": true,
+	reasonUnrelatedKey: true, "BadEnvironmentKeyIdInToken": true, "BadEnvironmentKeyInToken": true, "BadPath": true, "MethodNotAllowed": true,
 	"ExpiredToken": true, "Unregistered": true, "PayloadTooLarge": true, "TooManyProviderTokenUpdates": true,
 	"TooManyRequests": true, "InternalServerError": true, "ServiceUnavailable": true, "Shutdown": true,
+}
+
+// providerReasons are the 403 reasons that say the provider token or its key is wrong. They hit every push of
+// the environment alike, so they are the relay's fault and never the item's. Apple documents
+// BadEnvironmentKeyIdInToken; the spelling without Id is reported for the same refusal.
+var providerReasons = map[string]bool{
+	"InvalidProviderToken": true, "MissingProviderToken": true, reasonUnrelatedKey: true,
+	"BadEnvironmentKeyIdInToken": true, "BadEnvironmentKeyInToken": true,
 }
 
 // ReasonLabel returns reason when it is one of Apple's known reasons and "other" for anything else, the

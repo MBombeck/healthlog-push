@@ -50,6 +50,9 @@ func (r *Relay) startChallenge(s *instState, m string, b *wire.Bind, kh []byte, 
 	err := r.q.Push(&queue.Job{Instance: s.rec.ID, Run: func() {
 		res := r.sender.Send(context.Background(), p)
 		r.observeSend(kindSilentWake, now, res)
+		r.mu.Lock()
+		r.providerAnswerLocked(b.Env, res)
+		r.mu.Unlock()
 		r.Metrics.Inc("hlp_challenges_total", "result", string(res.Outcome))
 	}, Drop: func() {}})
 	if err != nil {

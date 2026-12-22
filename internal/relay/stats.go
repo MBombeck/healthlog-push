@@ -32,7 +32,7 @@ func (r *Relay) Stats() Stats {
 	now := r.cfg.Now()
 	s := Stats{Instances: map[string]int{}, Bindings: map[string]int{}, Queue: r.q.Len(), Breaker: r.breaker.State(now),
 		DBWritable: r.dbWritable, Registration: r.control.Registration, Pauses: r.control.Pauses, Notice: r.currentNotice(now),
-		GlobalLimit: r.globalLimit(), APNsMisconfigured: r.misconfigured}
+		GlobalLimit: r.globalLimit(), APNsMisconfigured: r.misconfiguredLocked()}
 	for _, in := range r.instances {
 		s.Instances[in.rec.Tier]++
 	}

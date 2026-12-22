@@ -229,7 +229,7 @@ func (r *Relay) handleStatus(w http.ResponseWriter, req *http.Request) {
 func (r *Relay) serviceStateLocked(t time.Time) string {
 	paused, _ := r.paused("all", "all", t)
 	switch {
-	case r.misconfigured:
+	case r.misconfiguredLocked():
 		return "misconfigured"
 	case paused:
 		return "maintenance"

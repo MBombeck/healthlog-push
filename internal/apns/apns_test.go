@@ -25,12 +25,18 @@ func TestClassify(t *testing.T) {
 		{400, "BadDeviceToken", SoftInvalid}, {400, "DeviceTokenNotForTopic", SoftInvalid},
 		{400, "BadTopic", Rejected}, {400, "PayloadTooLarge", Rejected}, {413, "PayloadTooLarge", Rejected},
 		{403, "ExpiredProviderToken", ProviderExpired}, {403, "InvalidProviderToken", ProviderInvalid},
+		{403, "MissingProviderToken", ProviderInvalid}, {403, "BadEnvironmentKeyIdInToken", ProviderInvalid},
+		{403, "BadEnvironmentKeyInToken", ProviderInvalid}, {403, "UnrelatedKeyIdInToken", ProviderInvalid},
+		{403, "BadCertificate", Rejected}, {403, "Forbidden", Rejected},
 		{429, "TooManyProviderTokenUpdates", ProviderTooMany}, {429, "TooManyRequests", DeviceThrottled},
 		{500, "InternalServerError", Unavailable}, {503, "ServiceUnavailable", Unavailable},
 	}
 	for _, c := range cases {
 		if got := Classify(c.status, c.reason); got != c.want {
 			t.Errorf("%d %s: %s, want %s", c.status, c.reason, got, c.want)
+		}
+		if c.reason != "" && !knownReasons[c.reason] {
+			t.Errorf("%s is not a known reason and would be reported as other", c.reason)
 		}
 	}
 	// Only 410 is final: nothing else maps to Unregistered.

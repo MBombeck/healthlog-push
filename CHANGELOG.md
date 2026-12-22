@@ -28,6 +28,14 @@ All notable changes to this project are documented in this file. The format foll
 - The relay keeps exactly one connection to each Apple host. The transport's limit of four did not hold for
   HTTP/2: a burst on a fresh connection could open many more, each with its own count of token changes. A push
   that finds the connection closing is sent on the next one instead of failing.
+- Every `403` that blames the provider token or its key counts as the relay's misconfiguration. Only
+  `InvalidProviderToken` did; `BadEnvironmentKeyIdInToken` (known to the relay only in the spelling without
+  `Id`), `UnrelatedKeyIdInToken` and `MissingProviderToken` were answered with a final `502 apns_rejected`, so
+  after a key change every push could have failed for good while `/healthz` stayed `ok`. They are now answered
+  with `503 relay_misconfigured`, not kept for replay, and stop the relay with the second token. A relay that
+  serves production and sandbox counts them separately, so a key limited to production does not stop
+  production because of a sandbox device. After `UnrelatedKeyIdInToken` the relay opens a new connection, as
+  Apple asks.
 - A wrong clock no longer deletes anything. The daily run took the day from the wall clock, so a host that
   started before its time was set could lose provisional bindings (three days ahead), instances without a
   device (five weeks) or every binding, instance and opt-out block (months), and the export was written

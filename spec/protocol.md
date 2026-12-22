@@ -624,7 +624,7 @@ Request-level checks, after request signing:
 | malformed body, unknown field anywhere, trailing data, empty `items` | `422 invalid_item` |
 | more than 50 items | `413 too_many_items` |
 | an operator pause for all classes covers the instance's tier | `503 maintenance` with `retryAfter` |
-| the relay stopped sending (provider token rejected) or the circuit breaker is open | `503 relay_misconfigured` |
+| the relay stopped sending (provider token rejected in production, or in sandbox on a relay that serves only that) or the circuit breaker is open | `503 relay_misconfigured` |
 
 Otherwise the answer is `200` with one result per item, in item order:
 
@@ -920,7 +920,7 @@ through its server. A missing timestamp, or one before 2015, counts as not stale
 | any of the three above while the breaker is open or half-open | `503 relay_misconfigured` | nothing is deleted or marked; the invalid-token budget is still charged unless the binding is established (has had an accepted push) | no |
 | `429 TooManyRequests` | `429 device_quota`, scope `device`, retry about 1 h | this class is suspended for this device for 1 h | no |
 | `403 ExpiredProviderToken` | `503 apns_unavailable`, retry about 30 s | the next newer provider token goes out at once; one is requested when the token has been in use for 21 minutes (see "Provider token") | no |
-| `403 InvalidProviderToken` | `503 relay_misconfigured` | the first rejection is recorded; it is forgotten once Apple accepts a push with a newer token. When the next renewed token is rejected as well, the relay stops sending to Apple until the operator resets it | no |
+| `403` for the provider token or its key: `InvalidProviderToken`, `MissingProviderToken`, `BadEnvironmentKeyIdInToken` (also spelled `BadEnvironmentKeyInToken`), `UnrelatedKeyIdInToken` | `503 relay_misconfigured` | the first rejection is recorded; it is forgotten once Apple accepts a push with a newer token. When the next renewed token is rejected as well, the relay stops sending to Apple until the operator resets it. This is counted per environment, because a key can be limited to one: on a relay that serves both, two rejections in a row in sandbox stop only sandbox items (`503 relay_misconfigured` per item), and in production the relay as a whole. After `UnrelatedKeyIdInToken` the next push opens a new connection | no |
 | `429 TooManyProviderTokenUpdates` | `503 apns_unavailable`, retry about 30 s | the next push goes out with the provider token Apple accepted before; nothing is held back | no |
 | other `4xx` | `502 apns_rejected` with `reason` | nothing | yes |
 | `5xx`, timeout, connection error | `503 apns_unavailable`, retry about 30 s | nothing | no |

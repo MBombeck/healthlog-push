@@ -174,6 +174,10 @@ func (l *link) answered(c *conn, t providerToken, res *Result, now time.Time) (r
 	case ProviderExpired, ProviderInvalid:
 		c.spent = true
 		refresh = res.Outcome == ProviderExpired && now.Sub(c.since) >= tokenHold
+		// "To use this token, open a new connection." Only where this one took another key's token before.
+		if res.Reason == reasonUnrelatedKey && c.good.jwt != "" {
+			c.drop()
+		}
 	}
 	return refresh
 }

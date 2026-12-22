@@ -41,7 +41,7 @@ const (
 	SoftInvalid     Outcome = "soft_invalid"      // BadDeviceToken, DeviceTokenNotForTopic
 	DeviceThrottled Outcome = "device_throttled"  // 429 TooManyRequests for this token
 	ProviderExpired Outcome = "provider_expired"  // 403 ExpiredProviderToken
-	ProviderInvalid Outcome = "provider_invalid"  // 403 InvalidProviderToken
+	ProviderInvalid Outcome = "provider_invalid"  // 403 for the provider token or its key (providerReasons)
 	ProviderTooMany Outcome = "provider_too_many" // 429 TooManyProviderTokenUpdates
 	Rejected        Outcome = "rejected"          // other 4xx: a relay or request defect, nothing is deleted
 	Unavailable     Outcome = "unavailable"       // 5xx, timeout, connection error
@@ -73,7 +73,7 @@ func Classify(status int, reason string) Outcome {
 		return SoftInvalid
 	case status == http.StatusForbidden && reason == "ExpiredProviderToken":
 		return ProviderExpired
-	case status == http.StatusForbidden && reason == "InvalidProviderToken":
+	case status == http.StatusForbidden && providerReasons[reason]:
 		return ProviderInvalid
 	case status == http.StatusTooManyRequests && reason == "TooManyProviderTokenUpdates":
 		return ProviderTooMany

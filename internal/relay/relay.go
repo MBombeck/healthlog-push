@@ -103,8 +103,7 @@ type Relay struct {
 // apnsState is what the relay has learned about Apple's answers.
 type apnsState struct {
 	apnsLastOK     time.Time
-	providerBadIat int64 // iat of the first provider token Apple called invalid
-	misconfigured  bool  // a newer provider token was refused too: sending stops until an operator resets
+	provider       map[string]providerFault // per APNs environment (provider.go)
 	silentOffUntil time.Time
 	apple429       [10]apple429Slot // 30-second slots over five minutes
 }
@@ -164,7 +163,8 @@ func New(cfg Config, st *store.Store, sender Sender) (*Relay, error) {
 		lastDay: store.Day(now), summary: newSummary(now), global: map[store.GlobalKey]int64{},
 		pools: pools{probationMin: limits.Window{Size: time.Minute}, standardMin: limits.Window{Size: time.Minute},
 			minuteAll: limits.Window{Size: time.Minute}},
-		wallet: walletState{signMin: limits.Window{Size: time.Minute}, passToks: map[string]*passTokenQuota{}, walletIdm: map[string]walletIdem{}},
+		apnsState: apnsState{provider: map[string]providerFault{}},
+		wallet:    walletState{signMin: limits.Window{Size: time.Minute}, passToks: map[string]*passTokenQuota{}, walletIdm: map[string]walletIdem{}},
 	}
 	if err := st.GetControl(&r.control); err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, err

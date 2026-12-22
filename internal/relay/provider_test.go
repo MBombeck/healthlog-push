@@ -5,7 +5,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/MBombeck/healthlog-push/internal/wire"
 )
+
+// providerFaults are Apple's 403 reasons that blame the provider token or its key.
+var providerFaults = []string{"InvalidProviderToken", "MissingProviderToken", "BadEnvironmentKeyIdInToken", "BadEnvironmentKeyInToken", "UnrelatedKeyIdInToken"}
 
 // refuse makes Apple refuse the pushes which picks with status and reason and accept the others.
 func (f *fakeAPNs) refuse(status int, reason string, which func(token, jwt string) bool) {
@@ -67,5 +72,82 @@ func TestTransientAnswersKeepRetriesShort(t *testing.T) {
 				t.Errorf("%s: %+v, want a retry within a minute", c.reason, res[0])
 			}
 		}
+	}
+}
+
+// TestKeyFaultsAreTheRelays: a 403 about the provider token or its key hits every push alike, so the item is
+// not blamed: it is answered as the relay's misconfiguration, a retry is sent again, and when the renewed
+// token is refused as well the relay stops and says so.
+func TestKeyFaultsAreTheRelays(t *testing.T) {
+	for _, reason := range providerFaults {
+		t.Run(reason, func(t *testing.T) {
+			h := newHarness(t)
+			i := h.register()
+			d := newDevice(0xa4)
+			i.activate(d)
+			h.apns.refuse(http.StatusForbidden, reason, everyPush)
+			for range 2 {
+				if res := i.push1(alertItem("k1", d)); res.Status != http.StatusServiceUnavailable || res.Error != "relay_misconfigured" || res.Duplicate {
+					t.Fatalf("%+v", res)
+				}
+			}
+			if hz, _ := h.r.Health(); hz.Status != "ok" {
+				t.Fatalf("stopped after a single token: %+v", hz)
+			}
+			h.clk.Add(31 * time.Minute)
+			h.tokens.renew(t, h.clk.Now())
+			i.push1(alertItem("k2", d))
+			if hz, _ := h.r.Health(); hz.Status != "down" {
+				t.Fatalf("two tokens refused, health %+v", hz)
+			}
+			if rp, _ := i.push(alertItem("k3", d)); rp.Status != http.StatusServiceUnavailable || rp.str("error") != "relay_misconfigured" {
+				t.Fatalf("still sending: %d %s", rp.Status, rp.Raw)
+			}
+		})
+	}
+}
+
+// TestKeyFaultOfOneEnvironmentSparesTheOther: a relay that serves both environments with a key made for
+// production gets every sandbox push refused. That must not stop production for everybody: only sandbox
+// items are refused from then on, until the operator has fixed the key and resets the stop.
+func TestKeyFaultOfOneEnvironmentSparesTheOther(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.Environments = map[string]bool{"production": true, "sandbox": true} })
+	i, dev := h.register(), h.register()
+	d, sd := newDevice(0xa5), newDevice(0xa6)
+	i.activate(d)
+	bb := sd.bindBody(dev.id, h.clk.Now().Unix())
+	bb.Env = "sandbox"
+	if rp := dev.do(http.MethodPost, "/v1/bindings", bb); rp.Status != http.StatusCreated {
+		t.Fatalf("sandbox bind: %d %s", rp.Status, rp.Raw)
+	}
+	sandboxItem := func(ref string) wire.PushItem {
+		it := alertItem(ref, sd)
+		it.Env = "sandbox"
+		return it
+	}
+	h.apns.refuse(http.StatusForbidden, "BadEnvironmentKeyIdInToken", func(token, _ string) bool { return token == sd.hex() })
+	for n := range 3 {
+		if res := dev.push1(sandboxItem("s" + string(rune('0'+n)))); res.Error != "relay_misconfigured" {
+			t.Fatalf("sandbox push %d: %+v", n, res)
+		}
+		h.clk.Add(31 * time.Minute)
+		h.tokens.renew(t, h.clk.Now())
+	}
+	if res := i.push1(alertItem("p", d)); res.Result != "accepted" {
+		t.Fatalf("a sandbox key fault stopped production: %+v", res)
+	}
+	if hz, ok := h.r.Health(); !ok {
+		t.Fatalf("health: %+v", hz)
+	}
+	sends := len(h.apns.requests())
+	if res := dev.push1(sandboxItem("late")); res.Error != "relay_misconfigured" || len(h.apns.requests()) != sends {
+		t.Fatalf("sandbox still sending: %+v", res)
+	}
+	h.apns.refuse(0, "", func(string, string) bool { return false })
+	if err := h.r.BreakerCommand("reset-apns"); err != nil {
+		t.Fatal(err)
+	}
+	if res := dev.push1(sandboxItem("fixed")); res.Result != "accepted" {
+		t.Fatalf("after the reset: %+v", res)
 	}
 }

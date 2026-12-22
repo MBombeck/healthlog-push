@@ -72,15 +72,11 @@ func (r *Relay) applyLocked(p *sent, res apns.Result, now time.Time) (ItemResult
 	// Only bindings that have had a push accepted count for the breaker: invented tokens never get there.
 	established := c != wire.ClassLiveActivity && p.b != nil && p.b.LastSuccessDay != 0
 	r.countApple429Locked(now, res.Outcome == apns.DeviceThrottled)
+	r.providerAnswerLocked(p.it.Env, res)
 	switch res.Outcome {
 	case apns.Accepted:
 		r.labelLocked(c, today, "accepted")
 		r.applyAcceptedLocked(p, established, now, today)
-		// A newer provider token that Apple accepts clears an earlier rejection: only a rejection of the
-		// very next token after a rejection stops the relay.
-		if r.providerBadIat != 0 && res.TokenIat > r.providerBadIat {
-			r.providerBadIat = 0
-		}
 		return ItemResult{Status: http.StatusOK, Result: "accepted"}, true
 	case apns.Unregistered, apns.SoftInvalid:
 		return r.applyTokenFailureLocked(p, res, established, now, today)
@@ -90,7 +86,6 @@ func (r *Relay) applyLocked(p *sent, res apns.Result, now time.Time) (ItemResult
 		return itemRetry("", http.StatusTooManyRequests, "device_quota", "device", time.Hour), false
 	case apns.ProviderInvalid:
 		r.labelLocked(c, today, "relay_misconfigured")
-		r.providerInvalidLocked(res.TokenIat)
 		return ItemResult{Status: http.StatusServiceUnavailable, Error: "relay_misconfigured"}, false
 	case apns.Rejected:
 		r.labelLocked(c, today, "apns_rejected")
@@ -191,21 +186,6 @@ func reboundAfter(boundDay int, since time.Time) bool {
 		return false
 	}
 	return int64(boundDay)*86400 > since.Add(reboundTolerance).Unix()
-}
-
-// providerInvalidLocked handles InvalidProviderToken. The first rejection only records the token's iat; a
-// rejection of a newer token proves the key or team is wrong, and the relay stops sending.
-func (r *Relay) providerInvalidLocked(iat int64) {
-	switch {
-	case r.providerBadIat != 0 && iat > r.providerBadIat:
-		if !r.misconfigured {
-			r.misconfigured = true
-			r.Metrics.Set("hlp_apns_misconfigured", 1)
-			logx.Alert("apns.provider_token_rejected", logx.Str(logx.KState, "stopped"))
-		}
-	case r.providerBadIat == 0:
-		r.providerBadIat = iat
-	}
 }
 
 func (r *Relay) deleteBindingLocked(m string) {

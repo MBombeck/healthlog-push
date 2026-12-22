@@ -136,7 +136,7 @@ func (r *Relay) BreakerCommand(cmd string) error {
 	case "close":
 		r.breaker.Close()
 	case "reset-apns":
-		r.misconfigured, r.providerBadIat = false, 0
+		clear(r.provider)
 		r.Metrics.Set("hlp_apns_misconfigured", 0)
 	default:
 		return errors.New("use open|close|reset-apns")
