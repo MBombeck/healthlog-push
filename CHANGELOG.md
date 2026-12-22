@@ -20,7 +20,11 @@ All notable changes to this project are documented in this file. The format foll
   push minutes later came with the new one, and Apple answered `TooManyProviderTokenUpdates`; on the hosted
   relay 19 times in 30 days, once every hour for half a day. There is now one rule, in one place, counted from
   the first use on the connection.
-- When Apple refuses a token update all the same, the relay goes on with the token before it.
+- When Apple refuses a token update all the same, the relay goes on with the token before it, and the push that
+  carried the new one is to be sent again after about 30 seconds. It used to answer every push of every
+  instance with `503 apns_unavailable` for 20 minutes, longer than a HealthLog server keeps trying to deliver
+  an alert or a Live Activity push, so those were lost and not just late. The request-level
+  `503 apns_unavailable` no longer occurs; as an item result it stays.
 - The relay keeps exactly one connection to each Apple host. The transport's limit of four did not hold for
   HTTP/2: a burst on a fresh connection could open many more, each with its own count of token changes. A push
   that finds the connection closing is sent on the next one instead of failing.

@@ -306,8 +306,8 @@ app does not depend on the relay for anything else. Protections against a self-i
   after Apple accepts again;
 - a provider token rejected after a renewal stops all sends to Apple (`relay_misconfigured`) instead of
   burning tokens;
-- `TooManyProviderTokenUpdates` pauses sends for 20 minutes; Apple throttling of more than 2 % of sends in
-  five minutes switches silent pushes off for 15 minutes;
+- Apple throttling of more than 2 % of sends in five minutes switches silent pushes off for 15 minutes; a
+  refused provider token update (`TooManyProviderTokenUpdates`) stops nothing;
 - a renewed provider token goes to Apple only when the last one has been in use for 21 minutes on the
   connection, because Apple refuses a new one sooner than after 20; when it refuses one all the same, the
   relay goes on with the token before;

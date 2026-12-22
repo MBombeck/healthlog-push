@@ -138,9 +138,6 @@ func (r *Relay) requestGateLocked(s *instState, now time.Time) (*errBody, int) {
 	if r.misconfigured || r.breaker.State(now) == BreakerOpen {
 		return &errBody{Error: "relay_misconfigured"}, http.StatusServiceUnavailable
 	}
-	if now.Before(r.tooManyUntil) {
-		return &errBody{Error: "apns_unavailable", RetryAfter: jitter(r.tooManyUntil.Sub(now))}, http.StatusServiceUnavailable
-	}
 	return nil, 0
 }
 

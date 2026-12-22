@@ -88,21 +88,16 @@ func (r *Relay) applyLocked(p *sent, res apns.Result, now time.Time) (ItemResult
 		r.labelLocked(c, today, "device_throttled")
 		r.dev(p.m).throttled[c] = now.Add(time.Hour)
 		return itemRetry("", http.StatusTooManyRequests, "device_quota", "device", time.Hour), false
-	case apns.ProviderExpired:
-		r.labelLocked(c, today, "apns_unavailable")
-		return itemRetry("", http.StatusServiceUnavailable, "apns_unavailable", "", 30*time.Second), false
 	case apns.ProviderInvalid:
 		r.labelLocked(c, today, "relay_misconfigured")
 		r.providerInvalidLocked(res.TokenIat)
 		return ItemResult{Status: http.StatusServiceUnavailable, Error: "relay_misconfigured"}, false
-	case apns.ProviderTooMany:
-		r.labelLocked(c, today, "apns_unavailable")
-		r.tooManyUntil = now.Add(20 * time.Minute)
-		return itemRetry("", http.StatusServiceUnavailable, "apns_unavailable", "", 20*time.Minute), false
 	case apns.Rejected:
 		r.labelLocked(c, today, "apns_rejected")
 		return ItemResult{Status: http.StatusBadGateway, Error: "apns_rejected", Reason: res.Reason}, true
 	default:
+		// Apple's trouble or a provider token it did not take. The client goes on with another token where it
+		// has one (internal/apns/link.go), so there is nothing to hold back: the item comes again soon.
 		r.labelLocked(c, today, "apns_unavailable")
 		return itemRetry("", http.StatusServiceUnavailable, "apns_unavailable", "", 30*time.Second), false
 	}

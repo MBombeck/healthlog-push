@@ -625,7 +625,6 @@ Request-level checks, after request signing:
 | more than 50 items | `413 too_many_items` |
 | an operator pause for all classes covers the instance's tier | `503 maintenance` with `retryAfter` |
 | the relay stopped sending (provider token rejected) or the circuit breaker is open | `503 relay_misconfigured` |
-| Apple refused provider token updates in the last 20 minutes | `503 apns_unavailable` with `retryAfter` |
 
 Otherwise the answer is `200` with one result per item, in item order:
 
@@ -894,7 +893,7 @@ reported as `other`.
 | 503 | `registration_paused` | registration | `retryAfter` |
 | 503 | `maintenance` | `POST /v1/push` | `retryAfter` |
 | 503 | `relay_misconfigured` | `POST /v1/push` | |
-| 503 | `apns_unavailable` | `POST /v1/push` | `retryAfter` |
+| 503 | `apns_unavailable` | `POST /v1/push`, only from relays up to 1.0.12; since then an item error only | `retryAfter` |
 | 500 | `internal` | any (an encoding failure, or a body that would exceed 65 536 bytes) | |
 
 Refusals without `retryAfter` (`relay_misconfigured`, `apns_rejected`, `storage_unavailable` on some
@@ -922,7 +921,7 @@ through its server. A missing timestamp, or one before 2015, counts as not stale
 | `429 TooManyRequests` | `429 device_quota`, scope `device`, retry about 1 h | this class is suspended for this device for 1 h | no |
 | `403 ExpiredProviderToken` | `503 apns_unavailable`, retry about 30 s | the next newer provider token goes out at once; one is requested when the token has been in use for 21 minutes (see "Provider token") | no |
 | `403 InvalidProviderToken` | `503 relay_misconfigured` | the first rejection is recorded; it is forgotten once Apple accepts a push with a newer token. When the next renewed token is rejected as well, the relay stops sending to Apple until the operator resets it | no |
-| `429 TooManyProviderTokenUpdates` | `503 apns_unavailable`, retry about 20 min | every push request is refused with `503 apns_unavailable` for 20 minutes | no |
+| `429 TooManyProviderTokenUpdates` | `503 apns_unavailable`, retry about 30 s | the next push goes out with the provider token Apple accepted before; nothing is held back | no |
 | other `4xx` | `502 apns_rejected` with `reason` | nothing | yes |
 | `5xx`, timeout, connection error | `503 apns_unavailable`, retry about 30 s | nothing | no |
 | no provider token available | `503 apns_unavailable`, retry about 30 s | `/healthz` reports `down` | no |

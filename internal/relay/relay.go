@@ -105,7 +105,6 @@ type apnsState struct {
 	apnsLastOK     time.Time
 	providerBadIat int64 // iat of the first provider token Apple called invalid
 	misconfigured  bool  // a newer provider token was refused too: sending stops until an operator resets
-	tooManyUntil   time.Time
 	silentOffUntil time.Time
 	apple429       [10]apple429Slot // 30-second slots over five minutes
 }

@@ -441,7 +441,8 @@ paths:
       description: |
         Body at most 128 KiB. The answer is `200` with one result per item, in item order, unless the
         whole request is refused. Request-level refusals besides request signing: `422 invalid_item`,
-        `413 too_many_items`, `503 maintenance`, `503 relay_misconfigured`, `503 apns_unavailable`.
+        `413 too_many_items`, `503 maintenance`, `503 relay_misconfigured`. Relays up to 1.0.12 could
+        also refuse the whole request with `503 apns_unavailable`; since then it is a per-item result only.
         Per-item results are listed in `spec/protocol.md`, "Results".
       parameters:
         - $ref: "#/components/parameters/HL-Client"

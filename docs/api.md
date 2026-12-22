@@ -453,8 +453,8 @@ refilling 10 per hour, `429 device_quota`, scope `device`).
 ### POST /v1/push
 
 Up to 50 items. The answer is `200` with one result per item, in request order, unless the whole batch is
-refused (`503 maintenance`, `503 relay_misconfigured`, `503 apns_unavailable`, `413 too_many_items`,
-`422 invalid_item` for an unparseable body). The relay waits at most 8 seconds for Apple; a result that
+refused (`503 maintenance`, `503 relay_misconfigured`, `413 too_many_items`, `422 invalid_item` for an
+unparseable body; relays up to 1.0.12 also `503 apns_unavailable`). The relay waits at most 8 seconds for Apple; a result that
 is there by then is reported as it is, items still open return `503 apns_unavailable` with a retry hint.
 
 | Field | Rules |
