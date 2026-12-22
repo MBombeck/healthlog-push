@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Security
+
+- A request body may nest at most 16 arrays and objects. The key check that reads a body first had no limit of
+  its own and leaned on the one inside the standard library, 10,000 levels. The deepest valid body has five, and
+  a deeper one was refused before as well, only later.
+
 ## [1.0.12] - 2026-12-11
 
 ### Added

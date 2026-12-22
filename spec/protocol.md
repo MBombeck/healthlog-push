@@ -1108,6 +1108,7 @@ afresh for the rest of the day.
 | `/v1/push` body | 128 KiB, declared in `Content-Length` |
 | other bodies | 4 KiB |
 | request bodies in flight, all connections | 32 MiB |
+| arrays and objects open at once in a body | 16; a deeper body is malformed (the deepest valid one has 5) |
 | HTTP/2 streams per connection | 16 |
 | response body | at most 65 536 bytes; clients refuse more than 262 144 |
 | items per push request | 50 |
