@@ -18,10 +18,10 @@ import (
 	"github.com/MBombeck/healthlog-push/internal/wire"
 )
 
-// Timing (spec/protocol.md, "Provider token").
+// Timing (spec/protocol.md, "Provider token"). How often Apple may see a new token is not the signer's
+// business: the relay takes one from the file when its connection to Apple is due for it (internal/apns/link.go).
 const (
 	RenewEvery    = 30 * time.Minute // a fresh JWT every 30 minutes
-	MinRefreshGap = 20 * time.Minute // Apple refuses more frequent renewals
 	PollInterval  = 10 * time.Second
 	TokenFile     = "token"
 	RefreshMarker = "refresh"
@@ -81,7 +81,7 @@ type Signer struct {
 }
 
 // Step writes a new token when none exists, when the current one is due, or when a refresh was requested
-// and the last token is at least MinRefreshGap old. It returns whether it wrote.
+// since the last one. It returns whether it wrote.
 func (s *Signer) Step() (bool, error) {
 	now := s.Now()
 	if s.last.IsZero() {
@@ -94,14 +94,12 @@ func (s *Signer) Step() (bool, error) {
 	refresh := false
 	if s.RefreshDir != "" {
 		// The signer cannot delete the marker (read-only mount); a request counts when the marker was
-		// touched after the last token was written.
-		if fi, err := os.Stat(filepath.Join(s.RefreshDir, RefreshMarker)); err == nil && fi.ModTime().After(s.last) {
-			refresh = true
+		// touched after the last token was written, and not in the future.
+		if fi, err := os.Stat(filepath.Join(s.RefreshDir, RefreshMarker)); err == nil {
+			refresh = fi.ModTime().After(s.last) && !fi.ModTime().After(now)
 		}
 	}
-	age := now.Sub(s.last)
-	due := s.last.IsZero() || age >= RenewEvery || (refresh && age >= MinRefreshGap)
-	if !due {
+	if !s.last.IsZero() && now.Sub(s.last) < RenewEvery && !refresh {
 		return false, nil
 	}
 	tok, err := MakeJWT(s.Key, s.KeyID, s.TeamID, now)

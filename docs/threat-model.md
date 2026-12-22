@@ -308,8 +308,12 @@ app does not depend on the relay for anything else. Protections against a self-i
   burning tokens;
 - `TooManyProviderTokenUpdates` pauses sends for 20 minutes; Apple throttling of more than 2 % of sends in
   five minutes switches silent pushes off for 15 minutes;
+- a renewed provider token goes to Apple only when the last one has been in use for 21 minutes on the
+  connection, because Apple refuses a new one sooner than after 20; when it refuses one all the same, the
+  relay goes on with the token before;
 - the send queue always admits when it is empty, so a run of slow sends during an Apple outage cannot lock it
-  shut; the APNs warm-up (one request at a time) ends after the first attempt, whatever its outcome;
+  shut; pushes that wait for a connection to Apple fail together with the one that opens it, so an unreachable
+  Apple costs one timeout and not one per push;
 - a provider-token rejection is forgotten once Apple accepts a newer token, so an old rejection followed much
   later by a single new one does not stop the relay;
 - a clock that is wrong by days or months, for example on a host that started before its time was set, deletes
@@ -417,7 +421,7 @@ exists. In short, it covers:
 - **device bindings**: proof of possession, conflicts resolved only by the device, the seven-day fallback
   only for the holder, the opt-out with its key pin, uniform answers in content and in work done;
 - **deletion and failure**: only `410` deletes at once, the breaker, the provider-token rule, store
-  failures, the queue and warm-up recovery, races between rotation and deletion;
+  failures, the recovery of the queue and of the connection to Apple, races between rotation and deletion;
 - **availability and fairness**: body budgets, per-instance, per-device and pool limits, registration and
   connection limits, health that depends only on the relay's own facts;
 - **data minimisation**: logs, metrics, the store and the signed export hold only what the protocol allows;

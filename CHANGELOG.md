@@ -13,6 +13,17 @@ All notable changes to this project are documented in this file. The format foll
   everybody. With enough instances the limit would have been reached after some weeks and every signed request
   of every instance answered `503 overloaded` until a restart. Expired nonces of all instances now go with the
   next signed request or the minute tick. `hlp_nonce_store_refused_total` counts refusals for a full store.
+- A renewed provider token goes to Apple only when the last one has been in use for 21 minutes. Apple refuses a
+  new token sooner than 20 minutes after the last new one on the same connection and counts from the use. The
+  signer kept the 20 minutes between two writes instead, and the relay sent whatever was in the file. With a
+  few pushes an hour a token was often used for the first time just before the next one was written, the next
+  push minutes later came with the new one, and Apple answered `TooManyProviderTokenUpdates`; on the hosted
+  relay 19 times in 30 days, once every hour for half a day. There is now one rule, in one place, counted from
+  the first use on the connection.
+- When Apple refuses a token update all the same, the relay goes on with the token before it.
+- The relay keeps exactly one connection to each Apple host. The transport's limit of four did not hold for
+  HTTP/2: a burst on a fresh connection could open many more, each with its own count of token changes. A push
+  that finds the connection closing is sent on the next one instead of failing.
 - A wrong clock no longer deletes anything. The daily run took the day from the wall clock, so a host that
   started before its time was set could lose provisional bindings (three days ahead), instances without a
   device (five weeks) or every binding, instance and opt-out block (months), and the export was written

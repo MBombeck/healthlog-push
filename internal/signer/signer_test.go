@@ -65,8 +65,9 @@ func TestJWTShape(t *testing.T) {
 	}
 }
 
-// TestRenewalTiming: a token every 30 minutes, a refresh request honored only 20 minutes after the last
-// token (one renewal, never a burst), and the marker counts only when touched after the last token.
+// TestRenewalTiming: a token every 30 minutes, and one more for every refresh request, at the next step. A
+// request is answered once: the marker counts only when it was touched after the last token, and a marker
+// from the future does not count. How often Apple sees a new token is not decided here.
 func TestRenewalTiming(t *testing.T) {
 	dir, rdir := t.TempDir(), t.TempDir()
 	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
@@ -82,21 +83,25 @@ func TestRenewalTiming(t *testing.T) {
 		t.Fatal("no first token")
 	}
 	now = now.Add(10 * time.Minute)
+	if step() {
+		t.Fatal("renewed after 10 minutes without a request")
+	}
 	marker := filepath.Join(rdir, RefreshMarker)
 	_ = os.WriteFile(marker, nil, 0o600)
 	_ = os.Chtimes(marker, now, now)
-	if step() {
-		t.Fatal("refresh honored 10 minutes after the last token")
-	}
-	now = now.Add(11 * time.Minute)
+	now = now.Add(PollInterval)
 	if !step() {
-		t.Fatal("refresh not honored after 21 minutes")
+		t.Fatal("refresh request not answered at the next step")
 	}
-	now = now.Add(21 * time.Minute)
+	now = now.Add(29 * time.Minute)
 	if step() {
-		t.Fatal("old marker triggered a second refresh")
+		t.Fatal("an answered request triggered a second renewal")
 	}
-	now = now.Add(10 * time.Minute)
+	_ = os.Chtimes(marker, now.Add(time.Hour), now.Add(time.Hour))
+	if step() {
+		t.Fatal("a marker from the future triggered a renewal")
+	}
+	now = now.Add(time.Minute)
 	if !step() {
 		t.Fatal("no renewal after 30 minutes")
 	}

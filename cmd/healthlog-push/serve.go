@@ -68,7 +68,7 @@ func runRelay() error {
 	defer func() { _ = st.Close() }()
 
 	tokens := &apns.FileTokens{Dir: jwtDir(), RefreshDir: jwtRefreshDir()}
-	client := &apns.Client{HTTP: apns.NewHTTPClient(nil), BaseURL: apns.ProductionURL, SandboxURL: apns.SandboxURL,
+	client := &apns.Client{Transport: apns.NewTransport(nil), BaseURL: apns.ProductionURL, SandboxURL: apns.SandboxURL,
 		Topic: topic, Tokens: tokens}
 	cfg, err := relayConfig(host, id, macKeys, exportDir)
 	if err != nil {

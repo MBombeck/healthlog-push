@@ -739,10 +739,13 @@ with `retryAfter` about 30 s. Its send may still complete, and that result is th
 ## What the relay sends to Apple
 
 Every push is one HTTP/2 `POST` to `https://api.push.apple.com/3/device/<hex token>` (sandbox:
-`https://api.sandbox.push.apple.com`), using one shared client with at most four connections, a ping after
-two minutes without traffic (a connection whose ping is not answered within 15 s is closed), and one request in flight at a time until the first attempt ends, whatever its
-outcome (a warm-up, so that the first connection is set up once). Each request to Apple
-times out after 3 s and is never retried by the relay; the instance owns retries and deadlines.
+`https://api.sandbox.push.apple.com`), over one connection per host. The push that opens the connection is
+alone on it until Apple has answered, because Apple allows a single stream before it has seen a valid
+provider token; pushes that come meanwhile wait for that answer, or fail together with the push that opens
+the connection when there is none. After two minutes without traffic the connection gets a ping and is closed
+when that is not answered within 15 s. Each request to Apple times out after 3 s and is never sent twice by
+the relay; the instance owns retries and deadlines. Only a request that a closing connection refused before
+anything of it was sent goes to the next connection.
 
 Headers on every request:
 
@@ -917,7 +920,7 @@ through its server. A missing timestamp, or one before 2015, counts as not stale
 | `400 BadDeviceToken`, `400 DeviceTokenNotForTopic` | `200 soft_invalid` with `reason` (liveactivity: `200 activity_gone`) | binding set to `soft_invalid`; a second such answer on a later day deletes it; counts against the invalid-token budget | yes |
 | any of the three above while the breaker is open or half-open | `503 relay_misconfigured` | nothing is deleted or marked; the invalid-token budget is still charged unless the binding is established (has had an accepted push) | no |
 | `429 TooManyRequests` | `429 device_quota`, scope `device`, retry about 1 h | this class is suspended for this device for 1 h | no |
-| `403 ExpiredProviderToken` | `503 apns_unavailable`, retry about 30 s | a provider token refresh is requested | no |
+| `403 ExpiredProviderToken` | `503 apns_unavailable`, retry about 30 s | the next newer provider token goes out at once; one is requested when the token has been in use for 21 minutes (see "Provider token") | no |
 | `403 InvalidProviderToken` | `503 relay_misconfigured` | the first rejection is recorded; it is forgotten once Apple accepts a push with a newer token. When the next renewed token is rejected as well, the relay stops sending to Apple until the operator resets it | no |
 | `429 TooManyProviderTokenUpdates` | `503 apns_unavailable`, retry about 20 min | every push request is refused with `503 apns_unavailable` for 20 minutes | no |
 | other `4xx` | `502 apns_rejected` with `reason` | nothing | yes |
@@ -970,9 +973,22 @@ fresh provider token (ES256 JWT) to a file the relay reads. The relay:
 
 - re-reads the file at most every 10 s,
 - uses a token only while its `iat` is at most 55 minutes old,
-- on `ExpiredProviderToken` asks for a refresh by touching a marker file; the signer honours that at most
-  every 20 minutes (Apple's limit on token updates),
+- keeps a token in use for 21 minutes from its first use on the connection, however new the one in the file
+  is, and then takes the one in the file with the next push,
+- goes on with the token on the next connection when a connection breaks within those 21 minutes,
+- opens a new connection for the next token when a token cannot stay for 21 minutes, because it got too old
+  or Apple called it expired or invalid,
+- goes on with the last token Apple accepted, for another 21 minutes and while it is young enough, when Apple
+  refuses a new one with `429 TooManyProviderTokenUpdates`,
+- on `ExpiredProviderToken` asks for a refresh by touching a marker file, but only once the token has been in
+  use for 21 minutes; the signer answers within 10 s,
 - never signs a provider token itself.
+
+Apple refuses a token whose `iat` is more than an hour old and "a new token more than once every 20 minutes on
+the same connection". It counts from the use of a token, not from its `iat`: when little is sent, a token can
+be used for the first time shortly before the signer writes the next one. The 21 minutes above are the only
+rule for when Apple sees a new token. The signer renews every 30 minutes whatever is sent, so a token is at
+most 30 minutes old at its first use and leaves at 52 minutes at the latest, without a new connection.
 
 With no usable token every send ends in `apns_unavailable` and `/healthz` reports `down`.
 

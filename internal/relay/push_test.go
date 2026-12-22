@@ -327,6 +327,7 @@ func TestProviderTokenErrors(t *testing.T) {
 	d := newDevice(24)
 	i.activate(d)
 	h.apns.setAnswer(func(string, apnsReq) (int, string) { return 403, "ExpiredProviderToken" })
+	h.clk.Add(21 * time.Minute) // a refresh is asked for once the token has had its time
 	if res := i.push1(alertItem("e1", d)); res.Error != "apns_unavailable" || h.tokens.refresh != 1 {
 		t.Fatalf("expired provider token: %+v refresh=%d", res, h.tokens.refresh)
 	}
@@ -342,10 +343,9 @@ func TestProviderTokenErrors(t *testing.T) {
 		t.Fatalf("health: %+v", hz)
 	}
 	_ = h.r.BreakerCommand("reset-apns")
-	h.apns.setAnswer(func(string, apnsReq) (int, string) { return 429, "TooManyProviderTokenUpdates" })
-	i.push1(alertItem("e5", d))
-	if rp, _ := i.push(alertItem("e6", d)); rp.Status != 503 || rp.str("error") != "apns_unavailable" {
-		t.Fatalf("too many token updates: %d", rp.Status)
+	h.apns.setAnswer(func(string, apnsReq) (int, string) { return 200, "" })
+	if res := i.push1(alertItem("e5", d)); res.Result != "accepted" {
+		t.Fatalf("after the reset: %+v", res)
 	}
 }
 

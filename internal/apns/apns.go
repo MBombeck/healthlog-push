@@ -15,7 +15,6 @@ import (
 	"net/http/httptrace"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -124,7 +123,7 @@ type Push struct {
 	Urgent bool
 }
 
-// TokenSource returns the current provider JWT.
+// TokenSource returns the signer's latest provider JWT and can ask the signer for a new one.
 type TokenSource interface {
 	Token() (jwt string, iat int64, ok bool)
 	RequestRefresh()
@@ -132,45 +131,41 @@ type TokenSource interface {
 
 // Client sends to APNs.
 type Client struct {
-	HTTP *http.Client
+	Transport *http.Transport // opens the connections; NewTransport
 	// BaseURL and SandboxURL are the production and sandbox endpoints: ProductionURL and SandboxURL in the
 	// service, a fake server in tests.
 	BaseURL    string
 	SandboxURL string
 	Topic      string // the app's bundle id
 	Tokens     TokenSource
+	Now        func() time.Time // the clock of the token timing; nil means time.Now
 	// OnConn, when set, is called once for every request that got a connection to Apple: reused is false
 	// when the request opened a new connection and true when it went over one that had carried a request
 	// before. It feeds the connection metrics and is never told where the request went.
 	OnConn func(reused bool)
 
-	// Until Apple has answered once, requests go out one at a time (warmMu), so the first connection is
-	// set up once instead of by every concurrent sender. warm is set after the first attempt.
-	warmMu sync.Mutex
-	warm   atomic.Bool
+	// One link per Apple host: a connection to one of them knows nothing of the other.
+	production, sandbox link
 }
 
 // A connection silent for PingAfterIdle gets an HTTP/2 PING; one whose PING is unanswered after PingTimeout
 // is closed, so the next push dials anew instead of timing out on a half-dead connection. Two minutes stays
-// below common NAT and firewall idle timeouts, and four PINGs per two minutes are no load for Apple.
+// below common NAT and firewall idle timeouts, and a PING every two minutes is no load for Apple.
 const (
 	PingAfterIdle = 2 * time.Minute
 	PingTimeout   = 15 * time.Second
 )
 
-// NewHTTPClient returns the shared HTTP/2 client: TLS 1.2+ (Apple's minimum), at most four connections,
-// a new connection when the server's stream limit is reached, and the PING check above. No proxy is taken
-// from the environment and idle connections are kept open. tlsCfg replaces the default TLS configuration
-// when not nil (tests pass their own roots).
-func NewHTTPClient(tlsCfg *tls.Config) *http.Client {
-	return newHTTPClient(tlsCfg, PingAfterIdle, PingTimeout)
+// NewTransport returns the HTTP/2 transport the client opens its connections with: TLS 1.2+ (Apple's
+// minimum) and the PING check above. No proxy is taken from the environment. tlsCfg replaces the default TLS
+// configuration when not nil (tests pass their own roots).
+func NewTransport(tlsCfg *tls.Config) *http.Transport {
+	return newTransport(tlsCfg, PingAfterIdle, PingTimeout)
 }
 
-func newHTTPClient(tlsCfg *tls.Config, pingAfterIdle, pingTimeout time.Duration) *http.Client {
+func newTransport(tlsCfg *tls.Config, pingAfterIdle, pingTimeout time.Duration) *http.Transport {
 	tr := &http.Transport{
 		ForceAttemptHTTP2:   true,
-		MaxConnsPerHost:     4,
-		MaxIdleConnsPerHost: 4,
 		TLSHandshakeTimeout: 5 * time.Second,
 		DialContext:         (&net.Dialer{Timeout: 3 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 		TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12},
@@ -183,7 +178,7 @@ func newHTTPClient(tlsCfg *tls.Config, pingAfterIdle, pingTimeout time.Duration)
 	if tlsCfg != nil {
 		tr.TLSClientConfig = tlsCfg
 	}
-	return &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return tr
 }
 
 func protocolsHTTP2() *http.Protocols {
@@ -192,40 +187,44 @@ func protocolsHTTP2() *http.Protocols {
 	return p
 }
 
-// Send performs one request. It never retries; the instance owns retries and deadlines.
+// Send performs one request. It never sends a push twice; the instance owns retries and deadlines.
 func (c *Client) Send(ctx context.Context, p *Push) Result {
 	jwt, iat, ok := c.Tokens.Token()
 	if !ok {
 		return Result{Outcome: NoProviderToken}
 	}
-	if !c.warm.Load() {
-		c.warmMu.Lock()
-		defer c.warmMu.Unlock()
-	}
-	base := c.BaseURL
+	l, base := &c.production, c.BaseURL
 	if p.Sandbox {
-		base = c.SandboxURL
+		l, base = &c.sandbox, c.SandboxURL
 	}
 	ctx, cancel := context.WithTimeout(ctx, RequestTimeout)
 	defer cancel()
-	if c.OnConn != nil {
-		ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(i httptrace.GotConnInfo) { c.OnConn(i.Reused) }})
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/3/device/"+hex.EncodeToString(p.Token), bytes.NewReader(p.Payload))
-	if err != nil {
-		return Result{Outcome: Rejected, Reason: "other"}
-	}
-	c.setHeaders(req.Header, p, jwt)
 	start := time.Now()
-	resp, err := c.HTTP.Do(req)
+	cn, tok, resp, err := c.roundTrip(ctx, l, base, p, providerToken{jwt, iat})
 	lat := time.Since(start)
-	// The first attempt ends the warm-up whatever its outcome, so an unreachable Apple at start cannot
-	// serialize every sender behind one lock.
-	c.warm.Store(true)
 	if err != nil {
-		return Result{Outcome: Unavailable, Reason: "transport", Latency: lat, TokenIat: iat}
+		return Result{Outcome: Unavailable, Reason: "transport", Latency: lat, TokenIat: tok.iat}
 	}
 	defer func() { _ = resp.Body.Close() }()
+	res := readAnswer(resp)
+	res.Latency, res.TokenIat = lat, tok.iat
+	if l.answered(cn, tok, &res, clock(c.Now)) {
+		c.Tokens.RequestRefresh()
+	}
+	return res
+}
+
+// newRequest builds the request for p without its headers. sent turns true once the request is on its way to
+// Apple.
+func newRequest(ctx context.Context, base string, p *Push) (req *http.Request, sent *atomic.Bool, err error) {
+	sent = new(atomic.Bool)
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteHeaders: func() { sent.Store(true) }})
+	req, err = http.NewRequestWithContext(ctx, http.MethodPost, base+"/3/device/"+hex.EncodeToString(p.Token), bytes.NewReader(p.Payload))
+	return req, sent, err
+}
+
+// readAnswer classifies Apple's response.
+func readAnswer(resp *http.Response) Result {
 	var body struct {
 		Reason    string `json:"reason"`
 		Timestamp int64  `json:"timestamp"`
@@ -236,12 +235,8 @@ func (c *Client) Send(ctx context.Context, p *Push) Result {
 	if reason != "" && !knownReasons[reason] {
 		reason = "other"
 	}
-	out := Classify(resp.StatusCode, reason)
-	if out == ProviderExpired {
-		c.Tokens.RequestRefresh()
-	}
-	res := Result{Outcome: out, Reason: reason, Latency: lat, TokenIat: iat, UniqueID: uniqueID(resp.Header.Get("apns-unique-id"))}
-	if out == Unregistered {
+	res := Result{Outcome: Classify(resp.StatusCode, reason), Reason: reason, UniqueID: uniqueID(resp.Header.Get("apns-unique-id"))}
+	if res.Outcome == Unregistered {
 		res.InvalidSince = invalidSince(body.Timestamp)
 	}
 	return res
