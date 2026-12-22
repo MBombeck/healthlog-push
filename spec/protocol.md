@@ -1388,6 +1388,12 @@ already exists are skipped.
 
 Suspended and revoked instances are not removed by the idle rules. Retention runs once a day.
 
+The days are those of the relay's calendar, counted while it runs. When its clock has moved by more or less
+than one day since the last daily run, because the clock was wrong or the relay was off for longer, the
+retention stays at the day it had reached and gains one day per daily run until it is back at the current day.
+A wrong clock therefore deletes nothing, and after an outage a deletion can come later than the table says, by
+at most the length of the outage. The day in the registry export is that same day.
+
 ## Usage aggregates
 
 For the operator the relay computes usage from the global day counters and the in-memory state. It contains

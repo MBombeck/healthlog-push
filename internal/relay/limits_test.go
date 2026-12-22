@@ -189,13 +189,11 @@ func TestDeviceLimitRaisedAfterQuietMonth(t *testing.T) {
 	for n := range 5 {
 		i.activate(newDevice(byte(0xd0 + n)))
 	}
-	h.clk.Add(29 * 24 * time.Hour)
-	h.r.Daily()
+	h.dailyAfter(29)
 	if info, _ := h.r.Instance(i.id); info.DeviceLimit != 5 {
 		t.Fatalf("raised before 30 days: %d", info.DeviceLimit)
 	}
-	h.clk.Add(2 * 24 * time.Hour)
-	h.r.Daily()
+	h.dailyAfter(2)
 	if info, _ := h.r.Instance(i.id); info.DeviceLimit != 8 {
 		t.Fatalf("not raised after 30 quiet days: %d", info.DeviceLimit)
 	}

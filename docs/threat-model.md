@@ -312,6 +312,8 @@ app does not depend on the relay for anything else. Protections against a self-i
   shut; the APNs warm-up (one request at a time) ends after the first attempt, whatever its outcome;
 - a provider-token rejection is forgotten once Apple accepts a newer token, so an old rejection followed much
   later by a single new one does not stop the relay;
+- a clock that is wrong by days or months, for example on a host that started before its time was set, deletes
+  no binding, instance or block: the retention moves on only one day per daily run and one more to catch up;
 - a store that cannot be written keeps the push path working from memory and refuses only new bindings and
   registrations;
 - a database with proven damage is moved aside at start (under a new name, never over an earlier copy) and

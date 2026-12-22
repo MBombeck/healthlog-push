@@ -31,6 +31,9 @@ type Control struct {
 	Notice        *Notice  `json:"notice,omitempty"`
 	RecoveryUntil int      `json:"recoveryUntilDay,omitempty"`
 	Invites       []Invite `json:"invites,omitempty"`
+	// DailyDay is the day of the last daily run, RetentionDay the day the retention counts to (retention.go).
+	DailyDay     int `json:"dailyDay,omitempty"`
+	RetentionDay int `json:"retentionDay,omitempty"`
 }
 
 // Pause stops a class (or all) for a tier (or all) until a time.

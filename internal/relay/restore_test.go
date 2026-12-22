@@ -95,13 +95,11 @@ func TestRevokedRecordsExpireAfterTwelveMonths(t *testing.T) {
 	h := newHarness(t)
 	i := h.register()
 	_ = h.r.Revoke(i.id, "abuse")
-	h.clk.Add(300 * 24 * time.Hour)
-	h.r.Daily()
+	h.dailyAfter(300)
 	if _, err := h.r.Instance(i.id); err != nil {
 		t.Fatal("revoked record removed before 12 months")
 	}
-	h.clk.Add(70 * 24 * time.Hour)
-	h.r.Daily()
+	h.dailyAfter(70)
 	if _, err := h.r.Instance(i.id); err == nil {
 		t.Fatal("revoked record kept beyond 12 months")
 	}

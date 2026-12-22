@@ -75,7 +75,11 @@ func (r *Relay) ExportNow() error {
 	if r.cfg.ExportDir == "" {
 		return errors.New("no export directory configured")
 	}
-	ex, err := r.st.BuildExport(r.cfg.Host, store.Day(r.cfg.Now()))
+	// The retention's day, so that a wrong clock leaves no block out of the export.
+	r.mu.Lock()
+	day := r.retentionDayLocked(store.Day(r.cfg.Now()))
+	r.mu.Unlock()
+	ex, err := r.st.BuildExport(r.cfg.Host, day)
 	if err != nil {
 		return err
 	}

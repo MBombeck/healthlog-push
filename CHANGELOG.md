@@ -13,6 +13,12 @@ All notable changes to this project are documented in this file. The format foll
   everybody. With enough instances the limit would have been reached after some weeks and every signed request
   of every instance answered `503 overloaded` until a restart. Expired nonces of all instances now go with the
   next signed request or the minute tick. `hlp_nonce_store_refused_total` counts refusals for a full store.
+- A wrong clock no longer deletes anything. The daily run took the day from the wall clock, so a host that
+  started before its time was set could lose provisional bindings (three days ahead), instances without a
+  device (five weeks) or every binding, instance and opt-out block (months), and the export was written
+  without them. The retention now has a day of its own that follows the clock one day per daily run; a jump is
+  logged as `relay.clock_jumped` and deletes nothing. After an outage of several days the retention catches up
+  at the same pace.
 
 ### Security
 
