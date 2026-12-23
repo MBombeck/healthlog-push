@@ -201,3 +201,62 @@ func TestFailedOpeningReleasesEveryPush(t *testing.T) {
 		t.Errorf("five refused dials took %v", d)
 	}
 }
+
+// TestPushIsNeverSentTwice: Apple has received a push and the connection dies before the answer. Whether it
+// was delivered is unknown, so the push fails and is not sent again: the device would show it twice.
+func TestPushIsNeverSentTwice(t *testing.T) {
+	var n atomic.Int32
+	var srv *connServer
+	srv = newConnServer(t, 0, func(_ http.ResponseWriter, r *http.Request) {
+		if n.Add(1) == 2 {
+			go srv.CloseClientConnections()
+			<-r.Context().Done()
+		}
+	})
+	c := srv.client()
+	if r := c.Send(context.Background(), somePush()); r.Outcome != Accepted {
+		t.Fatalf("the first push: %+v", r)
+	}
+	if r := c.Send(context.Background(), somePush()); r.Outcome != Unavailable || n.Load() != 2 {
+		t.Fatalf("the unanswered push: %+v, Apple saw %d requests, want 2", r, n.Load())
+	}
+}
+
+// TestReplacedConnectionIsClosed: a connection that takes no more requests is closed once those on it are
+// over, whether it was taken out of use in service or while it was being opened. Otherwise each one replaced
+// would stay open and be pinged for good.
+func TestReplacedConnectionIsClosed(t *testing.T) {
+	t.Parallel()
+	for _, opening := range []bool{false, true} {
+		t.Run(map[bool]string{false: "in service", true: "while it opens"}[opening], func(t *testing.T) {
+			t.Parallel()
+			arrived, answer := make(chan struct{}), make(chan struct{})
+			srv := newConnServer(t, 0, func(http.ResponseWriter, *http.Request) { close(arrived); <-answer })
+			c := srv.client()
+			sent := make(chan Result, 1)
+			go func() { sent <- c.Send(context.Background(), somePush()) }()
+			<-arrived
+			c.production.mu.Lock()
+			cn := c.production.conn
+			c.production.mu.Unlock()
+			if opening {
+				c.production.drop(cn)
+			}
+			close(answer)
+			if r := <-sent; r.Outcome != Accepted {
+				t.Fatalf("%+v", r)
+			}
+			if !opening {
+				c.production.drop(cn)
+			}
+			if cn.http.Err() != nil {
+				t.Fatal("closed at once: a request on it would be lost")
+			}
+			for deadline := time.Now().Add(3 * RequestTimeout); cn.http.Err() == nil; time.Sleep(50 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("still open")
+				}
+			}
+		})
+	}
+}

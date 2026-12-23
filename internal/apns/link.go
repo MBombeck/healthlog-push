@@ -147,7 +147,7 @@ func (l *link) send(c *conn, opens bool, req *http.Request, tr *http.Transport, 
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	c.http = h
-	if c.out { // while it opened
+	if c.out { // taken out of use while it opened: there was nothing to close yet
 		c.out = false
 		c.drop()
 	}
@@ -155,12 +155,13 @@ func (l *link) send(c *conn, opens bool, req *http.Request, tr *http.Transport, 
 }
 
 // answered applies what Apple's answer to a request on c with token t says about the token. It reports
-// whether the signer should be asked for a new one ahead of its schedule: only for an expired token that has
-// had its time, because a newer one would not go out sooner.
+// whether the signer should be asked for a new one ahead of its schedule: for an expired token, but only once
+// it has had its time. A newer one would go out at once, on a new connection, and if the clock is wrong Apple
+// calls that one expired as well: asking right away would mean a new token and a new connection with every push.
 func (l *link) answered(c *conn, t providerToken, res *Result, now time.Time) (refresh bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if c != l.conn || t != c.cur {
+	if c != l.conn || t != c.cur { // a late answer about a token that has been replaced since
 		return false
 	}
 	switch res.Outcome {
@@ -168,7 +169,8 @@ func (l *link) answered(c *conn, t providerToken, res *Result, now time.Time) (r
 		c.good = t
 	case ProviderTooMany:
 		// Apple refused the change, not the token before it: go on with that one for another tokenHold.
-		if c.good != t && c.good.usable(now) {
+		// When that one is too old by then, join opens a new connection for the new token.
+		if c.good != t && c.good.jwt != "" {
 			c.cur, c.since = c.good, now
 		}
 	case ProviderExpired, ProviderInvalid:

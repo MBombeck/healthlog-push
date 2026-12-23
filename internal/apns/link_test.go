@@ -489,3 +489,40 @@ func TestUnrelatedKeyOpensAConnection(t *testing.T) {
 		t.Fatalf("%d connections after five more refusals, want 3", n)
 	}
 }
+
+// TestRefusedTokenUpdateWithAWornOutToken: Apple refuses a new token when the one before is too old to go back
+// to. The connection is given up then, so the new token goes out on another one with the very next push.
+func TestRefusedTokenUpdateWithAWornOutToken(t *testing.T) {
+	s := newSim(t)
+	s.accepted(false)
+	s.wait(70 * time.Minute)
+	stop := s.prod.refusing(http.StatusTooManyRequests, "TooManyProviderTokenUpdates", func(string) bool { return true })
+	if r := s.push(false); r.Outcome != ProviderTooMany {
+		t.Fatalf("the new token: %+v", r)
+	}
+	stop()
+	s.accepted(false)
+	if n := s.prod.check(t); n != 2 {
+		t.Errorf("Apple saw %d connections, want 2", n)
+	}
+}
+
+// TestLateAnswerSparesTheNewToken: Apple's refusal of a token arrives when the next one is already in use. It
+// says nothing about that one, which stays, on its connection.
+func TestLateAnswerSparesTheNewToken(t *testing.T) {
+	now := time.Date(2026, 12, 3, 11, 0, 0, 0, time.UTC)
+	first := providerToken{"first", now.Unix()}
+	later := now.Add(tokenHold)
+	second, third := providerToken{"second", later.Unix()}, providerToken{"third", later.Unix() + 60}
+	var l link
+	c, _, _ := l.join(first, now)
+	if cn, tok, opens := l.join(second, later); cn != c || tok != second || opens {
+		t.Fatalf("the second token did not follow on the same connection: %v %v", tok, opens)
+	}
+	if l.answered(c, first, &Result{Outcome: ProviderExpired}, later) {
+		t.Error("a new token asked for because of the old one")
+	}
+	if cn, tok, _ := l.join(third, later.Add(time.Minute)); cn != c || tok != second {
+		t.Fatalf("the second token was given up for the first one's refusal: %v", tok)
+	}
+}
