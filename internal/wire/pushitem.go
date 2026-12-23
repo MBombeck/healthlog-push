@@ -67,6 +67,8 @@ type Item struct {
 	actIat     int64
 	actSig     []byte
 	actTag     []byte
+	// StatementOK is the result of VerifyActivity: whether the activity statement holds.
+	StatementOK bool
 }
 
 // ValidateItem checks one push item without touching any state: formats, envelope frame, collapse rules,

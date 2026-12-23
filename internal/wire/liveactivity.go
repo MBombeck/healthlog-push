@@ -113,6 +113,11 @@ func validateActivity(a *Activity, tok []byte, it *Item) error {
 // is signed as hl-la-start-v1 over the push-to-start token, an update or end as hl-activity-v1 over the
 // activity's update token.
 func (it *Item) VerifyActivity(host, instanceID string, now int64) bool {
+	it.StatementOK = it.verifyActivity(host, instanceID, now)
+	return it.StatementOK
+}
+
+func (it *Item) verifyActivity(host, instanceID string, now int64) bool {
 	if it.Class != ClassLiveActivity || it.actIat > now+ClockSkew {
 		return false
 	}
