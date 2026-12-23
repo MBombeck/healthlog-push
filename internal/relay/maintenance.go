@@ -63,11 +63,11 @@ func (r *Relay) flushLocked() {
 // day change the retention, promotion and export tasks. A watchdog ends the process when the core lock or
 // this loop stops making progress (see watchdog.go).
 func (r *Relay) Run(ctx context.Context) {
-	r.loopBeat.Store(time.Now().UnixNano())
+	r.loopBeat.Store(uptime())
 	go newWatchdog().run(ctx, r)
 	r.Daily()
 	r.PollWallet(ctx)
-	r.loopBeat.Store(time.Now().UnixNano())
+	r.loopBeat.Store(uptime())
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	for {
@@ -77,7 +77,7 @@ func (r *Relay) Run(ctx context.Context) {
 		case <-t.C:
 			r.Tick()
 			r.PollWallet(ctx)
-			r.loopBeat.Store(time.Now().UnixNano())
+			r.loopBeat.Store(uptime())
 		}
 	}
 }

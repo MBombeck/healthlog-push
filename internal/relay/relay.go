@@ -62,8 +62,7 @@ type Relay struct {
 	// ErrLog is the http.Server error log: it counts lines and discards them, because they carry addresses.
 	ErrLog *logx.CountingWriter
 
-	// loopBeat is the wall time (unix nanoseconds) of the maintenance loop's last finished pass; the
-	// watchdog reads it.
+	// loopBeat is the uptime at the end of the maintenance loop's last finished pass; the watchdog reads it.
 	loopBeat atomic.Int64
 
 	mu            sync.Mutex

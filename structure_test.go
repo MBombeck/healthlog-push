@@ -215,6 +215,16 @@ func TestDeletionOnlyThroughKnownPaths(t *testing.T) {
 	}
 }
 
+// TestDurationsDoNotGoThroughTheWallClock: a duration measured between two stored clock readings jumps with the
+// clock, and the watchdog would end a healthy relay when the host's clock is set right.
+func TestDurationsDoNotGoThroughTheWallClock(t *testing.T) {
+	for _, f := range goFiles(t) {
+		if strings.HasPrefix(f.path, "internal/relay/") && strings.Contains(f.src, "time.Now().UnixNano()") {
+			t.Errorf("%s stores a clock reading in nanoseconds; use uptime", f.path)
+		}
+	}
+}
+
 // TestTextRules: no em dash, en dash, arrow or middle dot in any tracked text file.
 func TestTextRules(t *testing.T) {
 	out, err := exec.Command("git", "ls-files", "--cached", "--others", "--exclude-standard").Output()

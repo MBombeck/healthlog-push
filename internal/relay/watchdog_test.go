@@ -16,7 +16,7 @@ func TestWatchdogExitsOnHeldLock(t *testing.T) {
 	reasons := make(chan string, 1)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	h.r.loopBeat.Store(time.Now().UnixNano())
+	h.r.loopBeat.Store(uptime())
 	h.r.mu.Lock() // a hang: the lock is never released while the watchdog runs
 	defer h.r.mu.Unlock()
 	go fastWatchdog(reasons).run(ctx, h.r)
@@ -35,7 +35,7 @@ func TestWatchdogExitsOnStalledLoop(t *testing.T) {
 	reasons := make(chan string, 1)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	h.r.loopBeat.Store(time.Now().Add(-time.Second).UnixNano()) // the loop's last pass is older than the limit
+	h.r.loopBeat.Store(uptime() - int64(time.Second)) // the loop's last pass is older than the limit
 	go fastWatchdog(reasons).run(ctx, h.r)
 	select {
 	case got := <-reasons:
@@ -56,7 +56,7 @@ func TestWatchdogQuietWhileHealthy(t *testing.T) {
 	// Short holds and fresh beats, as a busy but healthy relay produces them.
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {
-		h.r.loopBeat.Store(time.Now().UnixNano())
+		h.r.loopBeat.Store(uptime())
 		h.r.mu.Lock()
 		time.Sleep(20 * time.Millisecond)
 		h.r.mu.Unlock()
