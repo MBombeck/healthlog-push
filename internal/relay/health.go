@@ -23,12 +23,16 @@ func (r *Relay) MetricsHandler() http.Handler {
 		if r.Metrics.HeldDue(now, heldRefresh) {
 			r.usageGauges()
 			r.earlyGauges(now)
+			r.receiptGauges(now)
 			r.Metrics.Set("hlp_queue_depth", float64(r.q.Len()))
 		}
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 		_ = r.Metrics.Write(w, now, heldRefresh)
 	})
-	mux.HandleFunc("GET /healthz", r.handleHealthz)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, req *http.Request) {
+		status, h := r.healthAnswer()
+		r.answer(w, req, status, h)
+	})
 	return mux
 }
 
@@ -63,12 +67,16 @@ func (r *Relay) Health() (HealthStatus, bool) {
 	return h, h.Status == "ok"
 }
 
-func (r *Relay) handleHealthz(w http.ResponseWriter, req *http.Request) {
+func (r *Relay) healthAnswer() (int, HealthStatus) {
 	h, ok := r.Health()
-	status := http.StatusOK
 	if !ok {
-		status = http.StatusServiceUnavailable
+		return http.StatusServiceUnavailable, h
 	}
+	return http.StatusOK, h
+}
+
+func (r *Relay) handleHealthz(w http.ResponseWriter, req *http.Request) {
+	status, h := r.healthAnswer()
 	r.reply(w, req, status, h)
 }
 

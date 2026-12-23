@@ -262,7 +262,8 @@ func labelValues() map[string][]string {
 		"state":      stateBindings,
 		"window":     {"7d", "30d"},
 		"outcome":    {"accepted", "soft_failed", "unregistered"},
-		"kind":       append(slices.Clone(pushKinds), "sync", "wake"),
+		"kind":       append(slices.Clone(pushKinds), "sync", "wake", "accepted", "confirmed"),
+		"cause":      {failTransport, failNoToken},
 		"answer":     {"replayed", "joined"},
 		"priority":   {"5", "10"},
 		"why":        activityRefusals,
@@ -543,5 +544,91 @@ func TestAPNsConnectionReuseIsCounted(t *testing.T) {
 	}
 	if sent := m1[`hlp_apns_requests_total`] - m0[`hlp_apns_requests_total`]; fresh+reused != sent {
 		t.Fatalf("%g connection counts for %g requests to Apple", fresh+reused, sent)
+	}
+}
+
+// TestLocalHealthProbeIsNotCounted: hlp_requests_total counts the answers of the public API. The container's
+// own health check asks the metrics listener twice a minute and would be half of them.
+func TestLocalHealthProbeIsNotCounted(t *testing.T) {
+	h := newHarness(t)
+	const series = `hlp_requests_total{status="2xx"}`
+	before := live(t, h)
+	local := h.r.MetricsHandler()
+	for range 10 {
+		w := httptest.NewRecorder()
+		local.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/healthz", http.NoBody))
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"status":"ok"`) {
+			t.Fatalf("local health: %d %s", w.Code, w.Body)
+		}
+	}
+	if d := live(t, h)[series] - before[series]; d != 0 {
+		t.Errorf("ten local probes count as %g requests", d)
+	}
+	req, _ := http.NewRequest(http.MethodGet, h.srv.URL+"/healthz", http.NoBody)
+	h.send(req, "")
+	if d := live(t, h)[series] - before[series]; d != 1 {
+		t.Errorf("a public request counts as %g", d)
+	}
+}
+
+// TestUnansweredSendsAreCounted: a send Apple never answered is in no latency and has no reason of Apple's, so
+// it has a series of its own that says where it stopped.
+func TestUnansweredSendsAreCounted(t *testing.T) {
+	h := newHarness(t)
+	i := h.register()
+	d := newDevice(0xc8)
+	i.activate(d)
+	m0 := live(t, h)
+	h.tokens.mu.Lock()
+	jwt := h.tokens.jwt
+	h.tokens.jwt = ""
+	h.tokens.mu.Unlock()
+	if res := i.push1(alertItem("n1", d)); res.Error != "apns_unavailable" {
+		t.Fatalf("without a provider token: %+v", res)
+	}
+	m1 := live(t, h)
+	grew(t, m0, m1, `hlp_apns_failures_total{cause="no_provider_token"}`, 1)
+	h.tokens.mu.Lock()
+	h.tokens.jwt = jwt
+	h.tokens.mu.Unlock()
+	h.apns.srv.CloseClientConnections()
+	h.apns.srv.Close()
+	if res := i.push1(alertItem("n2", d)); res.Error != "apns_unavailable" {
+		t.Fatalf("without Apple: %+v", res)
+	}
+	m2 := live(t, h)
+	grew(t, m1, m2, `hlp_apns_failures_total{cause="transport"}`, 1)
+	if m2[`hlp_delivery_latency_seconds_count`] != m0[`hlp_delivery_latency_seconds_count`] {
+		t.Error("an unanswered send has a latency")
+	}
+}
+
+// TestReceiptGauges: what the devices confirmed shows as two sums over 24 hours, and as nothing while fewer
+// than three instances reported or fewer than 20 pushes were accepted.
+func TestReceiptGauges(t *testing.T) {
+	h := newHarness(t)
+	set := func(reports ...[2]int64) map[string]float64 {
+		h.r.mu.Lock()
+		hour := h.clk.Now().Unix() / 3600
+		s := receiptSlot{hour: hour}
+		for _, rep := range reports {
+			s.accepted, s.confirmed, s.reporters = s.accepted+rep[0], s.confirmed+rep[1], s.reporters+1
+		}
+		h.r.receipts[hour%24] = s
+		h.r.mu.Unlock()
+		h.r.receiptGauges(h.clk.Now())
+		return live(t, h)
+	}
+	const accepted, confirmed = `hlp_receipts{kind="accepted"}`, `hlp_receipts{kind="confirmed"}`
+	for _, few := range [][][2]int64{nil, {{50, 40}, {50, 40}}, {{5, 5}, {5, 5}, {5, 5}}} {
+		if m := set(few...); m[accepted] != 0 || m[confirmed] != 0 {
+			t.Errorf("%v shows as %g of %g", few, m[confirmed], m[accepted])
+		}
+	}
+	if m := set([2]int64{10, 9}, [2]int64{10, 8}, [2]int64{10, 10}); m[accepted] != 30 || m[confirmed] != 27 {
+		t.Errorf("%g of %g, want 27 of 30", m[confirmed], m[accepted])
+	}
+	if m := set(); m[accepted] != 0 {
+		t.Error("the last sum stays when the reports are gone")
 	}
 }
