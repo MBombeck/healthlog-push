@@ -163,6 +163,11 @@ entry here.
 
 Newest first:
 
+- **2026-12-24** Relay v1.0.14, deployed to the hosted relay on 2026-12-24. No key rotation and no
+  deprecation. For clients: the request bodies in flight from one IPv4 address or IPv6 /64 are limited to 1 MiB
+  and from one IPv6 /48 to 2 MiB, within the 32 MiB for everybody; over it the answer is the known `503
+  overloaded`. A body longer than its endpoint takes is refused with `413 too_large` before the instance is
+  looked up. Nothing else changes in the protocol.
 - **2026-12-23** Relay v1.0.13, deployed to the hosted relay on 2026-12-23. No key rotation and no
   deprecation. For clients: `503 apns_unavailable` no longer answers a whole push request, only a single
   item, so a refused token update at Apple no longer stops everybody for 20 minutes. `GET /v1/status` says
