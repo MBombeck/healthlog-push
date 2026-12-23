@@ -112,10 +112,16 @@ knowing an instance id does not allow locking that instance out. The per-instanc
 `hlp_auth_failures_total{reason="bad_signature"}`.
 
 A nonce is recorded at step 8 and kept for 600 s (twice the skew), so a request cannot be replayed while its
-timestamp is valid. Because timestamps before the relay start are refused, a restart that empties the nonce
-store does not reopen a replay window. When the relay finds its clock set back, that moment takes the place of
-the start: nonces may have run out while the clock was ahead, and a start that lies in the future would refuse
-every request until the clock got there. An instance that receives `stale_timestamp` computes its offset from
+timestamp is valid. A restart empties the nonce store, so timestamps before the relay start are refused. When the
+relay finds its clock set back, that moment takes the place of the start: nonces may have run out while the clock
+was ahead, and a start that lies in the future would refuse every request until the clock got there.
+
+Known limitation: a request signed with a clock ahead of the relay's, by up to 300 s, carries a timestamp that may
+lie after that moment although the relay took the request before it. The relay no longer knows its nonce and takes
+the same request once more, until its timestamp is 300 s old. An instance keeps its clock close to the relay's to
+rule this out.
+
+An instance that receives `stale_timestamp` computes its offset from
 `relayTime` and retries once with a corrected time and a fresh nonce.
 
 After step 9 the relay records the week of contact for the instance (used for retention) and runs the
