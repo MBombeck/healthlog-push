@@ -23,7 +23,7 @@ type Stats struct {
 	Recovery          string         `json:"recoveryUntil,omitempty"`
 	GlobalLimit       int64          `json:"globalLimitPerMinute"`
 	APNsMisconfigured bool           `json:"apnsMisconfigured"`
-	Stopped           []string       `json:"stopped"` // why pushes are refused or held now (stops.go)
+	Stopped           []string       `json:"stopped"` // why nothing is sent for anybody now (stops.go)
 }
 
 // Stats returns the overview.

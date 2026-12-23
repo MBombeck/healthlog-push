@@ -5,25 +5,28 @@ import (
 
 	"github.com/MBombeck/healthlog-push/internal/apns"
 	"github.com/MBombeck/healthlog-push/internal/logx"
+	"github.com/MBombeck/healthlog-push/internal/wire"
 )
 
-// stop is one reason for which the relay refuses or holds the pushes of every instance.
+// stop is one reason for which the relay does not send the pushes of any instance.
 type stop struct {
 	reason string // the label of hlp_push_stopped
+	state  string // what GET /v1/status says meanwhile; empty where the stop refuses that request as well
 	alert  bool   // its start calls for action, and no other alert line says so
 	active func(r *Relay, now time.Time) bool
 }
 
-// stops are all of them. The last two concern a part of the pushes only: a class, or the probation tier.
+// stops are the states in which the relay sends nothing for anybody; the first one that holds decides the state
+// an instance reads. Refusals that come and go with the load, or that follow from a wrong clock, are not states:
+// the body budget, the full send queue and stale timestamps have counters of their own (docs/operations.md,
+// "Alerts worth acting on").
 var stops = []stop{
-	{"maintenance", false, func(r *Relay, now time.Time) bool { p, _ := r.paused("all", "all", now); return p }},
-	{"key_rejected", false, func(r *Relay, _ time.Time) bool { return r.misconfiguredLocked() }},
-	{"breaker_open", false, func(r *Relay, now time.Time) bool { return r.breaker.State(now) == BreakerOpen }},
-	{"no_provider_token", true, func(r *Relay, _ time.Time) bool { return r.noProviderToken() }},
-	{"provider_token_refused", true, func(r *Relay, _ time.Time) bool { return r.tokenRefusedLocked() }},
-	{"nonce_store_full", true, func(r *Relay, _ time.Time) bool { return r.nonceStoreFull }},
-	{"maintenance_part", false, (*Relay).pausedInPart},
-	{"silent_throttled", false, func(r *Relay, now time.Time) bool { return now.Before(r.silentOffUntil) }},
+	{"key_rejected", "misconfigured", false, func(r *Relay, _ time.Time) bool { return r.misconfiguredLocked() }},
+	{"maintenance", "maintenance", false, (*Relay).pausedForAll},
+	{"breaker_open", "degraded", false, func(r *Relay, now time.Time) bool { return r.breaker.State(now) == BreakerOpen }},
+	{"no_provider_token", "degraded", true, func(r *Relay, _ time.Time) bool { return r.noProviderToken() }},
+	{"provider_token_refused", "degraded", true, func(r *Relay, _ time.Time) bool { return r.tokenRefusedLocked() }},
+	{"nonce_store_full", "", true, func(r *Relay, _ time.Time) bool { return r.nonceStoreFull }},
 }
 
 // stopState is what the relay has said about its stops, and the facts behind them that nothing else keeps.
@@ -40,17 +43,25 @@ func (r *Relay) noProviderToken() bool {
 // tokenRefusedLocked reports whether Apple refuses the only provider token there is to send with, without the
 // key being to blame yet.
 func (r *Relay) tokenRefusedLocked() bool {
-	return !r.misconfiguredLocked() && r.tokenUse != nil && r.tokenUse(r.mainEnv() == "sandbox").Refused
+	return !r.misconfiguredLocked() && r.mainTokenUse().Refused
 }
 
-// pausedInPart reports a pause of the operator that is not one of every class for every tier.
-func (r *Relay) pausedInPart(now time.Time) bool {
-	for _, p := range r.control.Pauses {
-		if now.Unix() < p.Until && (p.Class != "all" || p.Tier != "all") {
-			return true
+// mainTokenUse is what the APNs client knows about its provider token in the environment the relay is there for.
+func (r *Relay) mainTokenUse() apns.TokenUse {
+	if r.tokenUse == nil {
+		return apns.TokenUse{}
+	}
+	return r.tokenUse(r.mainEnv() == "sandbox")
+}
+
+// pausedForAll reports whether every class is paused for every tier, by one pause or by one for each class.
+func (r *Relay) pausedForAll(now time.Time) bool {
+	for _, c := range usageClasses {
+		if p, _ := r.paused(wire.Class(c), "all", now); !p {
+			return false
 		}
 	}
-	return false
+	return true
 }
 
 // stopsLocked lists the reasons that hold now.
@@ -64,8 +75,8 @@ func (r *Relay) stopsLocked(now time.Time) []string {
 	return out
 }
 
-// noteStopsLocked keeps hlp_push_stopped and the log in step with the stops. A start shows at once, with the
-// refusal or the answer from Apple that met it, and at the latest with the minute tick. An end shows only with the
+// noteStopsLocked keeps hlp_push_stopped and the log in step with the stops. A start shows with the refused
+// request or the answer from Apple that meets it, and at the latest with the minute tick. An end shows only with the
 // tick, so that a state that comes and goes writes two lines a minute and not two per push.
 func (r *Relay) noteStopsLocked(now time.Time, tick bool) {
 	for _, s := range stops {
@@ -92,7 +103,7 @@ func (r *Relay) noteStopsLocked(now time.Time, tick bool) {
 
 func (r *Relay) describeStops() {
 	r.stoppedSince = map[string]time.Time{}
-	r.Metrics.Help("hlp_push_stopped", "1 while the relay refuses or holds the pushes of every instance, by reason.")
+	r.Metrics.Help("hlp_push_stopped", "1 while the relay sends nothing for any instance, by reason.")
 	for _, s := range stops {
 		r.Metrics.Set("hlp_push_stopped", 0, "reason", s.reason)
 	}
@@ -110,14 +121,12 @@ func (r *Relay) earlyGauges(now time.Time) {
 	r.mu.Unlock()
 	r.Metrics.Set("hlp_nonce_store_fill_ratio", fill)
 	age, first := int64(-1), int64(0)
-	if r.tokenUse != nil {
-		u := r.tokenUse(r.mainEnv() == "sandbox")
-		if u.Issued != 0 {
-			age = max(0, now.Unix()-u.Issued)
-		}
-		if !u.FirstUsed.IsZero() {
-			first = u.FirstUsed.Unix()
-		}
+	u := r.mainTokenUse()
+	if u.Issued != 0 {
+		age = max(0, now.Unix()-u.Issued)
+	}
+	if !u.FirstUsed.IsZero() {
+		first = u.FirstUsed.Unix()
 	}
 	r.Metrics.Set("hlp_provider_token_age_seconds", float64(age))
 	r.Metrics.Set("hlp_provider_token_first_use_timestamp_seconds", float64(first))

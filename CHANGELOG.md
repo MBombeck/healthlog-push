@@ -8,13 +8,12 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
-- `hlp_push_stopped{reason}` is 1 while the relay refuses or holds the pushes of every instance: a pause, a
+- `hlp_push_stopped{reason}` is 1 while the relay sends nothing for any instance: a pause of everything, a
   rejected key, an open breaker, no usable provider token, a provider token Apple refuses with no other to go
-  on with, or a full nonce store; also for a pause of one class or tier and while silent pushes are off.
-  `relay.push_stopped` and `relay.push_resumed` log the start and the end with the reason and the length, as an
-  alert where no other alert line says so, and `admin stats` lists the reasons under `stopped`. The hosted relay
-  had stopped 19 times for 20 minutes in 30 days without a trace but a few 5xx. The gauge is current at every
-  scrape, the eighth metric that is; the privacy notice (version 1.5) says so.
+  on with, or a full nonce store. `relay.push_stopped` and `relay.push_resumed` log the start and the end with
+  the reason and the length, as an alert where no other alert line says so, and `admin stats` lists the reasons
+  under `stopped`. The gauge is current at every scrape, the eighth metric that is; the privacy notice (version
+  1.5) says so.
 - `hlp_refusals_total{code}` counts the requests refused as a whole by the `error` of the answer. Until now they
   were one number per status class, so a server with a wrong clock could not be told from a scanner. The errors
   that tell a server it is suspended, revoked or blocked for Wallet count together as `blocked`.
@@ -28,9 +27,12 @@ All notable changes to this project are documented in this file. The format foll
 ### Changed
 
 - `GET /v1/status` answers `"state":"degraded"` while the relay has no usable provider token or Apple refuses the
-  only one. It said `ok` although no push could go out. The value is not new.
-- `hlp_push_total` counts the items of a push request refused as a whole, under the reason of the refusal. They
-  were in no metric, so the share of pushes that got through looked better than it was.
+  only one. It said `ok` although no push could go out. The value is not new. It answers `maintenance` also when
+  every class is paused by a pause of its own.
+- `hlp_push_total` counts the items of a push request refused as a whole for a pause, a rejected key or an open
+  breaker, under the reason of the refusal. They were in no metric, so the share of pushes that got through
+  looked better than it was. A request refused before its items are read, for a full nonce store or a limit,
+  shows in `hlp_refusals_total` only.
 - `docs/operations.md` names a threshold for slow deliveries that can be reached: a fifth of the answers above one
   second within an hour. A 95th percentile above five seconds could not happen, because the relay gives an item two
   seconds in the queue and Apple three.
@@ -82,6 +84,9 @@ All notable changes to this project are documented in this file. The format foll
   logged as `relay.clock_jumped` and deletes nothing. After an outage of several days the retention catches up
   at the same pace, which the privacy notice now says (version 1.5; the consent text is unchanged). The run
   that finds the jump also promotes no instance; the next day's does.
+- The specification no longer says that a restart opens no way to repeat a request. One signed with a clock up to
+  five minutes ahead of the relay's can be sent once more after a restart. That was so before; it is now listed
+  under the known limitations.
 - The documents state the token lengths the relay takes. `spec/relay-api.yaml` and `docs/api.md` still had the
   limit of 100 bytes for device and activity tokens from before 1.0.11, so a client built from the OpenAPI file
   refused the 256 character push-to-start tokens; it is 512 characters. `spec/wallet.md` promised 512 for pass

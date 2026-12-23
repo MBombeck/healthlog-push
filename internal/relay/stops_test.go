@@ -57,8 +57,7 @@ func checksToken(t *testing.T) (h *harness) {
 
 // TestEveryStopIsVisible: whatever keeps the relay from sending anybody's pushes shows at once, with the first
 // push that meets it: in hlp_push_stopped under its reason, in a log line, in `admin stats` and in the state an
-// instance reads. Its end shows with the next minute tick, in a line that says how long it took. On the hosted
-// relay 19 stops of 20 minutes in 30 days had left no trace but a few 5xx.
+// instance reads. Its end shows with the next minute tick, in a line that says how long it took.
 func TestEveryStopIsVisible(t *testing.T) {
 	refuseAll := func(h *harness, status int, reason string) { h.apns.refuse(status, reason, everyPush) }
 	takeAll := func(h *harness) { h.apns.refuse(0, "", func(string, string) bool { return false }) }
@@ -71,9 +70,6 @@ func TestEveryStopIsVisible(t *testing.T) {
 	}{
 		{"maintenance", "", "maintenance",
 			func(h *harness, _ *instance, _ *device) { _ = h.r.SetPause("all", "all", 9*time.Minute) },
-			func(*harness, *instance, *device) {}},
-		{"maintenance_part", "", "ok",
-			func(h *harness, _ *instance, _ *device) { _ = h.r.SetPause("all", "probation", 9*time.Minute) },
 			func(*harness, *instance, *device) {}},
 		{"key_rejected", "", "misconfigured",
 			func(h *harness, i *instance, d *device) {
@@ -102,14 +98,6 @@ func TestEveryStopIsVisible(t *testing.T) {
 					t.Fatalf("%+v", res)
 				}
 			}},
-		{"silent_throttled", "", "ok",
-			func(h *harness, _ *instance, _ *device) {
-				h.apns.refuse(http.StatusTooManyRequests, "TooManyRequests", everyPush)
-				h.r.mu.Lock()
-				h.r.silentOffUntil = h.clk.Now().Add(9 * time.Minute)
-				h.r.mu.Unlock()
-			},
-			func(*harness, *instance, *device) {}},
 	} {
 		t.Run(c.reason, func(t *testing.T) {
 			h := checksToken(t)
@@ -154,6 +142,62 @@ func TestEveryStopIsVisible(t *testing.T) {
 				t.Errorf("log %v, want %v", got, lines)
 			}
 		})
+	}
+}
+
+// TestOnlyWhatStopsEverybodyIsAStop: a pause of the probation tier, of one class or of two, and silent pushes held
+// after Apple throttled, leave somebody's pushes going, so they are no stop and the state stays ok. Pausing the
+// last class as well stops everything, just like one pause of all.
+func TestOnlyWhatStopsEverybodyIsAStop(t *testing.T) {
+	h := newHarness(t)
+	i := h.register()
+	check := func(when, state string, want ...string) {
+		t.Helper()
+		h.r.Tick()
+		if got := h.stopped(t); !slices.Equal(got, want) {
+			t.Errorf("%s: stopped %v, want %v", when, got, want)
+		}
+		if rp := i.do(http.MethodGet, "/v1/status", nil); rp.str("state") != state {
+			t.Errorf("%s: %s, want state %s", when, rp.Raw, state)
+		}
+	}
+	h.r.mu.Lock()
+	h.r.silentOffUntil = h.clk.Now().Add(time.Hour)
+	h.r.mu.Unlock()
+	for _, p := range [][2]string{{"all", "probation"}, {"alert", "all"}, {"silent", "all"}, {"liveactivity", "probation"}} {
+		if err := h.r.SetPause(p[0], p[1], time.Hour); err != nil {
+			t.Fatal(err)
+		}
+		check("after the pause "+p[0]+" "+p[1], "ok")
+	}
+	if err := h.r.SetPause("liveactivity", "all", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	check("every class paused", "maintenance", "maintenance")
+	h.clk.Add(time.Minute)
+	check("one class running again", "ok")
+}
+
+// TestStopOnASandboxOnlyRelay: where sandbox is all a relay serves, what Apple says there about the provider token
+// decides whether it is stopped, and the gauges show that token.
+func TestStopOnASandboxOnlyRelay(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.Environments = map[string]bool{"sandbox": true} })
+	i, d := h.register(), newDevice(0xb4)
+	bb := d.bindBody(i.id, h.clk.Now().Unix())
+	bb.Env = "sandbox"
+	if rp := i.do(http.MethodPost, "/v1/bindings", bb); rp.Status != http.StatusCreated {
+		t.Fatalf("bind: %d %s", rp.Status, rp.Raw)
+	}
+	it := alertItem("a", d)
+	it.Env = "sandbox"
+	h.apns.refuse(http.StatusForbidden, "ExpiredProviderToken", everyPush)
+	i.push1(it)
+	if got := h.stopped(t); !slices.Equal(got, []string{"provider_token_refused"}) {
+		t.Errorf("stopped %v", got)
+	}
+	h.r.earlyGauges(h.clk.Now())
+	if first := live(t, h)["hlp_provider_token_first_use_timestamp_seconds"]; first != float64(h.clk.Now().Unix()) {
+		t.Errorf("first use %v, want %v", first, h.clk.Now().Unix())
 	}
 }
 

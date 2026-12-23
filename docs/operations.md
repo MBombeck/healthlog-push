@@ -459,8 +459,8 @@ the table below watches exists from the first scrape, at zero until its first ev
 fresh relay does not have.
 
 The log lines the table names carry `"level":"alert"` and go to standard error, except `store.imported_export`,
-which reports the recovery that follows `store.damaged_moved_aside`, and `relay.push_stopped` for a stop that
-the operator ordered or that has an alert line of its own; every other line goes to standard output
+which reports the recovery that follows `store.damaged_moved_aside`, and `relay.push_stopped` for a pause, a
+rejected key and an open breaker, which you ordered or which have an alert line of their own; every other line goes to standard output
 and has no `level`. A log pipeline can therefore alert on that one key (in Loki, for example
 `| json | level="alert"`) and keep working when a release adds an alert. With the journald log driver ([self-hosting.md](self-hosting.md#logs)) these lines get the
 journal priority `err`, so `journalctl -p err` lists them. A test fails when the code writes an alert line the
@@ -468,7 +468,7 @@ table does not list, or when the table names a log line the code does not write.
 
 | Signal | Means | Act |
 |---|---|---|
-| `hlp_push_stopped{reason}` at 1, log `relay.push_stopped` | the relay refuses or holds the pushes of every instance, and `reason` says why: `maintenance` (a pause of everything), `key_rejected`, `breaker_open`, `no_provider_token` (the signer has written no token younger than 55 minutes), `provider_token_refused` (Apple refuses the only token there is: as expired, as invalid, or as an update sent too soon after the last one), `nonce_store_full`. Two reasons concern a part of the pushes: `maintenance_part` (a pause of one class or of the probation tier) and `silent_throttled` (silent pushes, for 15 minutes). The start shows at once or within a minute, the end within a minute, as `relay.push_resumed` with the seconds in `value` | the rows on the key, the breaker, the nonce store and Apple's throttling below. `no_provider_token`: `docker compose ps signer` and the `signer.*` log lines. `provider_token_refused` ends with the next token, after at most 30 minutes, or turns into `key_rejected`; if it comes back, compare `date -u` with the real time and look for a second sender with the same key |
+| `hlp_push_stopped{reason}` at 1, log `relay.push_stopped` | the relay sends nothing for any instance. The gauge and the log show the start within a minute, mostly at once, and the end within a minute, as `relay.push_resumed` with the seconds in `value` | the [list of reasons](#why-the-relay-sends-nothing) below the table |
 | `hlp_wallet_cert_days_left` below 30 | the Pass Type ID certificate expires within a month (at fewer than 7 days Wallet stops signing) | renew it ([key-ceremony.md](key-ceremony.md#wallet-pass-certificate)) |
 | `hlp_wallet_cert_days_left` at -1, log `wallet.unreachable` | the wallet process does not answer; the relay logs it once per outage | `docker compose ps wallet` and the `wallet.*` log lines |
 | `/healthz` `status` `down` for more than a few minutes | no fresh provider token, or Apple rejected the key. Not every stop turns it: a pause, the breaker, a refused token with the key not proven wrong and a full nonce store show in `hlp_push_stopped` only | check `docker compose ps signer` and the `signer.*` log lines; check key id, team id, topic and whether the key was revoked |
@@ -478,7 +478,7 @@ table does not list, or when the table names a log line the code does not write.
 | `hlp_db_writable == 0`, log `store.write_failed` or `store.check_failed` | the store cannot be written; pushes continue, bindings and registrations are refused | check disk space and the file; the flag clears on the next successful write; see [Restore](#restore) |
 | log `store.damaged_moved_aside`, `store.imported_export` | the relay started from a damaged database and restored the registry | expected after damage; watch registrations during the recovery window |
 | log `relay.watchdog` (`reason` `lock` or `loop`), or the signer exiting after `signer.write_failed` | the relay or signer hung or could not write its token for about a minute and ended itself; the restart policy starts it again | expected to recover by itself; if it repeats, check disk, tmpfs volumes and the host's load, and report the version |
-| rising `hlp_push_total{result="apns_unavailable"}` or `{result="relay_misconfigured"}` | Apple unreachable, or a stop of the first row; the items of requests refused as a whole count here too | `hlp_push_stopped` first; when it is 0, the host's egress to Apple on 443 and Apple's status |
+| rising `hlp_push_total{result="apns_unavailable"}` or `{result="relay_misconfigured"}` | Apple unreachable, or a stop of the first row; the items of push requests refused as a whole for a rejected key or an open breaker count here too | `hlp_push_stopped` first; when it is 0 for every reason, the host's egress to Apple on 443 and Apple's status |
 | rising `hlp_push_total{result="apns_rejected"}` | Apple answers 4xx other than token errors: a request defect | check recent deploys; the reasons appear in the `errors` map of the `relay.summary` log line |
 | `increase(hlp_silent_paused_total) > 0`, log `apns.throttled` | Apple throttled more than 2 % of sends; silent pushes are off for 15 minutes | check for an instance flooding silent pushes; consider `admin pause --class silent` |
 | `increase(hlp_invalid_budget_exceeded_total) > 0` | an instance exceeded its invalid-token budget: for 24 hours no new bindings and no pushes to non-active bindings | abuse runbook, step 1 (`admin suspects`) |
@@ -498,8 +498,32 @@ table does not list, or when the table names a log line the code does not write.
 | log `relay.listener_failed` (`state` `public`, `metrics` or `admin`) | a listener of the relay stopped; the relay exits and the restart policy starts it again | if it repeats, check the port, the admin socket path and the host's file descriptors |
 | log `relay.wallet_tunnel_failed` | the byte tunnel from the wallet process to Apple stopped; pass update pushes fail until the relay restarts | restart the relay; check the `wallet-sock` volume |
 | rising `hlp_requests_total{status="5xx"}` | the relay answered requests with a server error; `hlp_refusals_total{code}` says with which (`/healthz` answering 503 counts here as well, but is no refusal) | `overloaded`, `maintenance` and `relay_misconfigured`: the rows on the stop, the body budget and the nonce store. `storage_unavailable`: the row on the store. `wallet_unavailable`: the Wallet rows |
-| rising `hlp_refusals_total{code="stale_timestamp"}` | servers sign with a clock more than five minutes off, or the relay's own clock is off, which refuses everybody | more than 50 an hour: compare `date -u` on the host with the real time |
+| rising `hlp_refusals_total{code="stale_timestamp"}` | servers sign with a clock more than five minutes off, or the relay's own clock is off. A HealthLog server learns the relay's time from the refusal and goes on, so a wrong clock costs each server one refusal; only with the relay more than a day off is everybody refused for as long as it lasts | more than 5 an hour: compare `date -u` on the host with the real time |
 | certificate valid for less than 14 days (external check) | renewal over TLS-ALPN-01 failed | check DNS, port 443 reachability and the CAA record |
+
+### Why the relay sends nothing
+
+The values of `reason` in `hlp_push_stopped`, in the log lines and under `stopped` in `admin stats`:
+
+- `key_rejected`: Apple refuses the key. See the row on `hlp_apns_misconfigured`.
+- `maintenance`: you paused every class for every tier. `admin resume` ends it. A pause of one class or of the
+  probation tier is no stop; `admin stats` lists it under `pauses`.
+- `breaker_open`: see the row on `hlp_breaker_open`.
+- `no_provider_token`: the signer has written no token younger than 55 minutes. Check
+  `docker compose ps signer` and the `signer.*` log lines.
+- `provider_token_refused`: Apple refuses the only token there is: as expired, as invalid, or as an update sent
+  too soon after the last one. It ends with the next token, after at most 30 minutes, or turns into
+  `key_rejected`. If it comes back, compare `date -u` with the real time and look for a second sender with the
+  same key.
+- `nonce_store_full`: see the row on `hlp_nonce_store_fill_ratio`. The items of the push requests refused for it
+  are in no series of `hlp_push_total`, because the relay refuses before it reads the items.
+
+Three more conditions can refuse pushes of every instance while all of these are 0. Look at their counters, which
+come from the copy taken every five minutes, when pushes fail and no reason shows:
+
+- `hlp_body_budget_refused_total`: too many request bodies at the same time, `503 overloaded`.
+- `hlp_push_total{result="queue_full"}`: the send queue is full, for everybody or for one instance.
+- `hlp_refusals_total{code="stale_timestamp"}`: the relay's own clock is wrong.
 
 Other metrics: `hlp_requests_total{status="2xx"|"4xx"|"5xx"}`, `hlp_bindings_total{result}` (`bound`,
 `conflict`, `challenge_resolved`, `opt_out_lifted`, `unbound_instance`, `unbound_self`,
