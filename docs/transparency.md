@@ -162,6 +162,13 @@ entry here.
 
 Newest first:
 
+- **2026-12-23** Relay v1.0.13, deployed to the hosted relay on 2026-12-23. No key rotation and no
+  deprecation. For clients: `503 apns_unavailable` no longer answers a whole push request, only a single
+  item, so a refused token update at Apple no longer stops everybody for 20 minutes. `GET /v1/status` says
+  `degraded` also while the relay has no usable provider token or Apple refuses it, and `maintenance` when
+  every class is paused. `/stats` has the additional figure `refusedRequests`. The privacy notice is version
+  1.5: after an outage of several days, deletions can come later by at most the length of the outage, and one
+  more metric is current at every scrape. The consent text is unchanged. Nothing else changes in the protocol.
 - **2026-12-11** Relay v1.0.12, deployed to the hosted relay on 2026-12-11. No key rotation and no
   deprecation. Built with Go 1.27.5, which fixes four standard-library advisories that were reachable under
   1.27.4. Operators can now count Live Activity refusals by the check that refused them. Nothing changes in

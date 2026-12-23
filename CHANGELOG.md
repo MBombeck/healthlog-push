@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [1.0.13] - 2026-12-23
+
 ### Added
 
 - `hlp_push_stopped{reason}` is 1 while the relay sends nothing for any instance: a pause of everything, a
@@ -697,6 +699,7 @@ First release.
   `HLP_MIN_CLIENT_VERSION`; the admin socket default follows `HLP_DATA_DIR` for server and client; a failing
   listener makes the process exit with an error.
 
+[1.0.13]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.13
 [1.0.12]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.12
 [1.0.11]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.11
 [1.0.9]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.9
