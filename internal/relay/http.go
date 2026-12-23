@@ -120,7 +120,8 @@ func errStorage(retry time.Duration) errBody {
 	return e
 }
 
-// fail refuses a request. Every refusal goes through here and is counted by its error.
+// fail refuses a request and counts it by its error. The one refusal elsewhere is that of an answer over the size
+// limit, in reply.
 func (r *Relay) fail(w http.ResponseWriter, req *http.Request, status int, e errBody) {
 	if e.RetryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(e.RetryAfter))
@@ -218,10 +219,7 @@ func (r *Relay) auth(w http.ResponseWriter, req *http.Request, limit int64) (*in
 		return nil, nil, false
 	}
 	now = r.nowLocked() // the body took its time
-	if status, e := r.admitRequestLocked(s, ts, nonce, now); e != nil {
-		if status == http.StatusServiceUnavailable && req.URL.Path == "/v1/push" {
-			r.pushRefusedLocked(now)
-		}
+	if status, e := r.admitRequestLocked(s, ts, nonce, req.URL.Path == "/v1/push", now); e != nil {
 		r.fail(w, req, status, *e)
 		return nil, nil, false
 	}
@@ -269,7 +267,7 @@ func (r *Relay) stillThere(s *instState) bool { return r.instances[s.rec.ID] == 
 // admitRequestLocked applies, to a verified request of instance s signed at ts, the time window, the tier, the
 // request rate and the nonce rules, and records the nonce. The window is checked again although the headers
 // have passed it: while the body was read, other requests have expired nonces by the present clock.
-func (r *Relay) admitRequestLocked(s *instState, ts int64, nonce string, now time.Time) (int, *errBody) {
+func (r *Relay) admitRequestLocked(s *instState, ts int64, nonce string, push bool, now time.Time) (int, *errBody) {
 	if !r.timelyLocked(ts, now) {
 		return http.StatusUnauthorized, &errBody{Error: "stale_timestamp", RelayTime: now.Unix()}
 	}
@@ -290,9 +288,12 @@ func (r *Relay) admitRequestLocked(s *instState, ts int64, nonce string, now tim
 	}
 	if !r.rememberNonceLocked(s, nonce, now) {
 		r.Metrics.Inc("hlp_nonce_store_refused_total")
-		if len(r.nonces) >= nonceTotalMax { // and not only the share of this instance
+		if len(r.nonces) >= nonceTotalMax { // a stop for everybody, not only the share of this instance
 			r.nonceStoreFull = true
 			r.noteStopsLocked(now, false)
+			if push {
+				r.pushRefusedLocked(now)
+			}
 		}
 		return http.StatusServiceUnavailable, &errBody{Error: "overloaded", RetryAfter: jitter(5 * time.Second)}
 	}

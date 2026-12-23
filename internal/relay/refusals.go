@@ -33,14 +33,16 @@ const (
 	countRefused  = "refused"
 )
 
-// pushRefusedLocked counts a push request that the relay itself turns away as a whole: stopped, or its nonce store
-// full. Only authenticated requests get here, so nobody can raise the public figure with junk.
+// pushRefusedLocked counts a push request turned away as a whole because the relay is not sending for anybody of
+// that tier: a pause, a rejected key, an open breaker, or the nonce store full for all. Only authenticated requests
+// get here, and none that is refused for what its own instance did, so nobody can raise the public figure.
 func (r *Relay) pushRefusedLocked(now time.Time) {
 	r.countGlobalLocked(store.Day(now), countRequests, countRefused)
 }
 
-// batchRefusedLocked counts a refused batch and, in hlp_push_total, each of its items: none of them goes to
-// Apple. They have not been validated, so a class of the instance's own invention is counted as unknown.
+// batchRefusedLocked counts a batch refused at the request gate and, in hlp_push_total, each of its items: none of
+// them goes to Apple. They have not been validated, so a class of the instance's own invention is counted as
+// unknown. A request refused before that, when its body has not been parsed, has no items to count.
 func (r *Relay) batchRefusedLocked(pb *wire.PushBody, code string, now time.Time) {
 	r.pushRefusedLocked(now)
 	for i := range pb.Items {

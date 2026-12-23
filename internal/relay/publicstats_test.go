@@ -143,6 +143,24 @@ func TestStatsNameRefusedRequests(t *testing.T) {
 	if rp := i.do(http.MethodPost, "/v1/push", []byte(`{"items":[]}`)); rp.str("error") != "invalid_item" {
 		t.Fatalf("%d %s", rp.Status, rp.Raw)
 	}
+	blocked, greedy := h.register(), h.register()
+	if err := h.r.Suspend(blocked.id, "spam"); err != nil {
+		t.Fatal(err)
+	}
+	if e := h.fillNonces([]*instance{greedy}, noncePerInst+1); e == nil {
+		t.Fatal("no refusal beyond the share of one instance")
+	}
+	nonce, push := randNonce(), []byte(`{"items":[]}`)
+	i.doRaw(http.MethodPost, "/v1/push", push, h.clk.Now().Unix(), nonce, nil)
+	for want, rp := range map[string]response{ // what the instance itself caused
+		"instance_suspended": blocked.do(http.MethodPost, "/v1/push", push),
+		"overloaded":         greedy.do(http.MethodPost, "/v1/push", push),
+		"replayed":           i.doRaw(http.MethodPost, "/v1/push", push, h.clk.Now().Unix(), nonce, nil),
+	} {
+		if rp.str("error") != want {
+			t.Fatalf("%d %s, want %s", rp.Status, rp.Raw, want)
+		}
+	}
 	h.fillStore(i)
 	refused("overloaded")
 	if rp := i.do(http.MethodGet, "/v1/status", nil); rp.str("error") != "overloaded" {

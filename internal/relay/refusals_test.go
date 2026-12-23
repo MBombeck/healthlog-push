@@ -2,6 +2,7 @@ package relay
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -114,6 +115,19 @@ func TestRefusalsAreCountedByCode(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestOversizedAnswerIsCounted: an answer over the size limit becomes 500 internal, the one refusal that does not
+// go through fail, and is counted like the others.
+func TestOversizedAnswerIsCounted(t *testing.T) {
+	h := newHarness(t)
+	before := live(t, h)
+	rec := httptest.NewRecorder()
+	h.r.reply(rec, httptest.NewRequest(http.MethodGet, "/v1/status", http.NoBody), http.StatusOK, strings.Repeat("x", maxResponseBytes))
+	if rec.Code != http.StatusInternalServerError || rec.Body.String() != `{"error":"internal"}` {
+		t.Fatalf("%d with %d bytes", rec.Code, rec.Body.Len())
+	}
+	grew(t, before, live(t, h), `hlp_refusals_total{code="internal"}`, 1)
 }
 
 // TestWholeRefusalsCountTheirItems: when the relay turns a push request away as a whole, each of its items
