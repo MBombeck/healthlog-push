@@ -248,11 +248,16 @@ func labelValues() map[string][]string {
 		"device_quota", "binding_quota", "instance_quota", "instance_rate", "activity_refused", "liveactivity_consent_required",
 		"created", "limited", "bound", "opt_out_lifted", "unbound_instance", "unbound_self", "conflict", "challenge_resolved",
 		"liveactivity_consent", "liveactivity_consent_withdrawn"}, outcomes...)
+	var stopReasons []string
+	for _, s := range stops {
+		stopReasons = append(stopReasons, s.reason)
+	}
 	return map[string][]string{
 		"class":      {"alert", "silent", "liveactivity", "unknown"},
 		"result":     results,
+		"code":       refusalCodes,
 		"status":     statusClasses,
-		"reason":     append(append([]string{"bad_signature"}, apns.ReasonLabels()...), registrationRejections...),
+		"reason":     append(append(append([]string{"bad_signature"}, apns.ReasonLabels()...), registrationRejections...), stopReasons...),
 		"tier":       append(slices.Clone(stateTiers), tierOther),
 		"state":      stateBindings,
 		"window":     {"7d", "30d"},

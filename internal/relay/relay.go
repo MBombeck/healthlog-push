@@ -100,6 +100,7 @@ type Relay struct {
 	apnsState
 	pools
 	receiptsRing
+	stopState
 }
 
 // apnsState is what the relay has learned about Apple's answers.
@@ -197,9 +198,9 @@ func New(cfg Config, st *store.Store, sender Sender) (*Relay, error) {
 	r.q = queue.New(cfg.Workers, queue.DefaultCapacity, queue.DefaultPerInstance, queue.DefaultMaxWait)
 	r.q.OnDrop = func() { r.Metrics.Inc("hlp_queue_dropped_total") }
 	r.describeMetrics()
-	// The production client reports how each request to Apple got its connection.
+	// The production client reports how each request to Apple got its connection and how its token stands.
 	if c, ok := sender.(*apns.Client); ok {
-		c.OnConn = r.observeConn
+		c.OnConn, r.tokenUse = r.observeConn, c.TokenUse
 	}
 	return r, nil
 }

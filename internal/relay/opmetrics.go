@@ -46,7 +46,7 @@ var registrationRejections = []string{"no_invite", "bad_signature", "rate_limite
 var latencyBounds = []float64{0.05, 0.1, 0.15, 0.25, 0.5, 1, 2.5, 5, 10}
 
 // liveMetrics are the only metrics current at every scrape: HTTP responses by status class, requests to
-// Apple without any split by kind, Apple's refusals by reason, the delivery latency, and the three gauges
+// Apple without any split by kind, Apple's refusals by reason, the delivery latency, and the four gauges
 // that say whether the relay itself is healthy. With very few instances these still trace their traffic in
 // time, in aggregate and without its kind. Every other metric, every split by push class or kind among them,
 // is served from the copy the scrape takes every heldRefresh, and a metric added later is held unless it is
@@ -59,6 +59,7 @@ var liveMetrics = []string{
 	"hlp_breaker_open",
 	"hlp_apns_misconfigured",
 	"hlp_db_writable",
+	"hlp_push_stopped",
 }
 
 // LiveMetrics returns the names of the live metrics, for the test that holds docs/transparency.md to the
@@ -155,6 +156,7 @@ func (r *Relay) describeOperational() {
 	m.Help("hlp_activity_refused_total", "Live Activity items refused, by the check that refused them.")
 	m.Help("hlp_deliveries_by_key_slot_total", "Accepted deliveries by the pinned slot of the relay identity key.")
 	m.Help("hlp_registrations_rejected_total", "Refused new registrations by reason.")
+	m.Help("hlp_refusals_total", "Requests refused as a whole, by error code.")
 	m.Help("hlp_rate_limited_total", "Requests refused by a rate limit, by surface.")
 	m.Histogram("hlp_delivery_latency_seconds", latencyBounds...)
 	// Every series of the closed sets exists from the start, so a series does not appear only once
@@ -190,13 +192,18 @@ func (r *Relay) describeOperational() {
 	for _, s := range rateSurfaces {
 		m.Add("hlp_rate_limited_total", 0, "surface", s)
 	}
+	for _, c := range refusalCodes {
+		m.Add("hlp_refusals_total", 0, "code", c)
+	}
 	m.Set("hlp_queue_depth", 0)
+	r.describeStops()
 	r.describeAlertSeries()
 }
 
-// Results of hlp_push_total that the alert table of docs/operations.md watches; with the three classes they
-// exist from the start.
-var alertPushResults = []string{"apns_unavailable", "relay_misconfigured", "apns_rejected", "queue_full"}
+// Results of hlp_push_total that say the relay or Apple did not take an item for a reason that is not the
+// instance's; the alert table of docs/operations.md watches them. With the three classes they exist from the
+// start.
+var alertPushResults = []string{"apns_unavailable", "relay_misconfigured", "apns_rejected", "queue_full", "maintenance"}
 
 // bindingResults are the values of hlp_bindings_total.
 var bindingResults = []string{"bound", "conflict", "challenge_resolved", "opt_out_lifted", "unbound_instance",

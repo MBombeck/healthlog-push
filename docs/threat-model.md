@@ -97,7 +97,8 @@ dose is recorded (an accepted limit, see "Known limitations"). With the Live Act
 update says more, by design (see "Live Activity start and update"). The relay keeps times only as day or week numbers in its store,
 keeps no class per instance at rest, writes logs and metrics without instance ids, and coarsens the summary
 log line to hourly while fewer than 20 instances are active. A few of its metrics are current at every
-scrape: requests by status class, requests to Apple without their kind, Apple's refusals and the latency.
+scrape: requests by status class, requests to Apple without their kind, Apple's refusals, the latency and the
+gauges of the relay's own health.
 So the operator's monitoring holds the time of each push, though never its class, kind, instance or device:
 with very few active instances these counts still reflect their traffic in aggregate, and with a single one
 they are that instance's. Every other metric, every count by class or kind and the figures about who is
@@ -357,6 +358,11 @@ app does not depend on the relay for anything else. Protections against a self-i
 - **A restore needs the same token MAC keys.** All blocks travel in the daily export and are restored, but
   opt-out blocks, pins and token blocks are hashes over the token MAC; a restore with a different MAC key would not match
   them. The MAC keys come from the secret store, never from the old disk.
+- **A restart forgets which nonces were used.** The relay refuses timestamps from before its start, or from before
+  the moment its clock was found set back, so an earlier request cannot be sent again. The exception is a request
+  of a server whose clock runs ahead, by up to five minutes: its timestamp can lie after the restart, and whoever
+  has the bytes of the request can have it accepted once more. That takes the plaintext of the TLS connection. A
+  repeated push item goes to Apple again, since the restart forgot its `ref` as well.
 - **Receipt counts are self-reported.** `POST /v1/receipts` sums counts from `standard` instances, at most
   one report per 45 minutes each, and caps each reported `accepted` at what the relay itself accepted for that
   instance in the last three days. The `delivery` signal needs at least 20 accepted pushes and reports from at
@@ -365,7 +371,7 @@ app does not depend on the relay for anything else. Protections against a self-i
 - **A restart forgets in-memory counters.** Per-device Live Activity start and end limits and the global
   registration caps are halved until midnight to compensate, the per-device silent limit for the rest of the
   clock hour of the start (the only hourly window that lost counts); the alert bucket starts full; the nonce cache
-  is empty, which is why time stamps from before the start are refused. Only each binding's alert count of
+  is empty, which is why time stamps from before the start are refused (see above for the one exception). Only each binding's alert count of
   the day and each instance's push count of the day are restored (and the instance flag, which is stored as
   a day). The per-instance counts of new bindings and challenges of the day, the record of which token each
   instance challenged that day, the 24-hour block after an exceeded invalid-token budget and the

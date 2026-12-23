@@ -80,6 +80,8 @@ func (r *Relay) admitBatch(s *instState, pb *wire.PushBody, now time.Time) ([]It
 		return nil, nil, http.StatusUnauthorized, &errBody{Error: "unknown_instance"}
 	}
 	if e, status := r.requestGateLocked(s, now); e != nil {
+		r.noteStopsLocked(now, false)
+		r.batchRefusedLocked(pb, e.Error, now)
 		return nil, nil, status, e
 	}
 	results := make([]ItemResult, len(pb.Items))

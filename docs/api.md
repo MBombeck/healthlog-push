@@ -28,8 +28,8 @@ characters), public keys 32 bytes (43 characters).
 - Response bodies are at most 64 KiB (65,536 bytes; a body that would be longer is answered `500 internal`).
   A client refuses a response body over 256 KiB without reading on.
 - At most 16 concurrent streams per HTTP/2 connection.
-- Binary values are unpadded base64url. Device and activity tokens are hex (32 to 100 bytes). Token tags
-  are lowercase hex of `SHA-256("hl-push-token" || token)[0:16]`.
+- Binary values are unpadded base64url. Device and activity tokens are hex (64 to 512 characters, even length).
+  Token tags are lowercase hex of `SHA-256("hl-push-token" || token)[0:16]`.
 - Signed texts are fields joined with a single `\n`, no trailing newline. Times are Unix seconds and must be
   within 300 seconds of the relay clock.
 - Every response carries `Cache-Control: no-store`, `Strict-Transport-Security`,
@@ -193,7 +193,8 @@ HL-Relay-Signature: <86 base64url>
 ### GET /v1/status
 
 The instance's view of the relay: service state (`ok`, `degraded`, `maintenance`, `misconfigured`), tier,
-limits, device counts, the current notice, relay time and registration mode.
+limits, device counts, the current notice, relay time and registration mode. `degraded` also says that
+the relay has no provider token it can send with ([protocol.md](../spec/protocol.md), "Status").
 
 ```http
 GET /v1/status HTTP/1.1
@@ -671,8 +672,9 @@ HL-Signature: <86 base64url>
 ```
 
 Results per item: `accepted`, `unregistered` (drop that registration), `rejected`, `token_quota` (12 an hour
-and 48 a day per token), `unavailable` (try later). At most 50 items; 60 pass pushes a minute and 300 a day
-per instance in probation, 3000 a day in standard (`429 wallet_rate`, `429 wallet_quota`).
+and 48 a day per token), `unavailable` (try later). At most 50 items with tokens of 64 to 200 characters; 60
+pass pushes a minute and 300 a day per instance in probation, 3000 a day in standard (`429 wallet_rate`,
+`429 wallet_quota`).
 
 ## Public pages
 
@@ -716,7 +718,7 @@ Signed; `HL-Nonce` is optional.
 ```json
 {"minInstances":3,"shown":true,"granularity":"day","uptimeHours":52,
  "windows":{"7d":{"from":"2026-11-17","to":"2026-11-23","items":5120,"delivered":5087,"deliveredShare":0.9936,
-   "failedShare":0.0012,"tokenGoneShare":0.0047,"throttledShare":0.0005,
+   "failedShare":0.0012,"tokenGoneShare":0.0047,"throttledShare":0.0005,"refusedRequests":4,
    "latency":{"p50Seconds":0.15,"p90Seconds":0.25,"p99Seconds":1,"daysCovered":2}},
   "30d":null}}
 ```
@@ -736,10 +738,19 @@ The rules that keep it from describing anyone:
 in it. `deliveredShare` is what Apple accepted, `failedShare` what failed on the relay's or Apple's side
 (`apns_unavailable`, `apns_rejected`, `relay_misconfigured`), `tokenGoneShare` what Apple reported as a
 token no longer valid (`unregistered`, `soft_invalid`, `activity_gone`), and `throttledShare` what Apple
-throttled for the device. Shares are rounded to four places. The latency percentiles are the upper bounds
-of the buckets of `hlp_delivery_latency_seconds` they fall in, so "at most this long"; the per-day
-histogram behind them lives in memory, and `daysCovered` says over how many days of the window the relay
-has been running. `uptimeHours` is the time since the process started, in whole hours.
+throttled for the device. Shares are rounded to four places.
+
+`refusedRequests` are the push requests the relay turned away as a whole with a `503` because it was not
+sending: paused for all or for the instance's tier, its key rejected by Apple, its breaker open, or its nonce
+store full. Apple never saw their items, so they are in none of the figures above. It counts requests and not
+notifications, and a server repeats a refused request, so one notification can be behind several. Requests
+refused before their signature was checked are left out, because anybody can cause them, and so are those refused
+for a limit or a block of their own instance. Relays up to 1.0.12 do not have the field.
+
+The latency percentiles are the upper bounds of the buckets of `hlp_delivery_latency_seconds` they fall in, so
+"at most this long"; the per-day histogram behind them lives in memory, and `daysCovered` says over how many
+days of the window the relay has been running. `uptimeHours` is the time since the process started, in whole
+hours.
 
 ### GET /privacy, GET /terms, GET /.well-known/security.txt, GET /
 

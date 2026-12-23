@@ -6,6 +6,39 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [1.0.13] - 2026-12-23
+
+### Added
+
+- `hlp_push_stopped{reason}` is 1 while the relay sends nothing for any instance: a pause of everything, a
+  rejected key, an open breaker, no usable provider token, a provider token Apple refuses with no other to go
+  on with, or a full nonce store. `relay.push_stopped` and `relay.push_resumed` log the start and the end with
+  the reason and the length, as an alert where no other alert line says so, and `admin stats` lists the reasons
+  under `stopped`. The gauge is current at every scrape, the eighth metric that is; the privacy notice (version
+  1.5) says so.
+- `hlp_refusals_total{code}` counts the requests refused as a whole by the `error` of the answer. Until now they
+  were one number per status class, so a server with a wrong clock could not be told from a scanner. The errors
+  that tell a server it is suspended, revoked or blocked for Wallet count together as `blocked`.
+- `hlp_provider_token_age_seconds`, `hlp_provider_token_first_use_timestamp_seconds` and
+  `hlp_nonce_store_fill_ratio` move before the relay stops: the age of the signer's latest provider token, the
+  first use of the one Apple sees, and how full the store of used nonces is.
+- `/stats` has `refusedRequests`: the push requests of the window that the relay turned away as a whole because it
+  was not sending. The other figures keep their meaning, items that went to Apple; a day without sending looked
+  like a quiet day in them.
+
+### Changed
+
+- `GET /v1/status` answers `"state":"degraded"` while the relay has no usable provider token or Apple refuses the
+  only one. It said `ok` although no push could go out. The value is not new. It answers `maintenance` also when
+  every class is paused by a pause of its own.
+- `hlp_push_total` counts the items of a push request refused as a whole for a pause, a rejected key or an open
+  breaker, under the reason of the refusal. They were in no metric, so the share of pushes that got through
+  looked better than it was. A request refused before its items are read, for a full nonce store or a limit,
+  shows in `hlp_refusals_total` only.
+- `docs/operations.md` names a threshold for slow deliveries that can be reached: a fifth of the answers above one
+  second within an hour. A 95th percentile above five seconds could not happen, because the relay gives an item two
+  seconds in the queue and Apple three.
+
 ### Fixed
 
 - The store of used nonces no longer fills up for good. A nonce was forgotten only when its own instance sent
@@ -53,6 +86,14 @@ All notable changes to this project are documented in this file. The format foll
   logged as `relay.clock_jumped` and deletes nothing. After an outage of several days the retention catches up
   at the same pace, which the privacy notice now says (version 1.5; the consent text is unchanged). The run
   that finds the jump also promotes no instance; the next day's does.
+- The specification no longer says that a restart opens no way to repeat a request. One signed with a clock up to
+  five minutes ahead of the relay's can be sent once more after a restart. That was so before; it is now listed
+  under the known limitations.
+- The documents state the token lengths the relay takes. `spec/relay-api.yaml` and `docs/api.md` still had the
+  limit of 100 bytes for device and activity tokens from before 1.0.11, so a client built from the OpenAPI file
+  refused the 256 character push-to-start tokens; it is 512 characters. `spec/wallet.md` promised 512 for pass
+  push tokens, for which the relay and the OpenAPI file have always had 200. The limits themselves are
+  unchanged, and a test now holds the documents to them.
 
 ### Security
 
@@ -658,6 +699,7 @@ First release.
   `HLP_MIN_CLIENT_VERSION`; the admin socket default follows `HLP_DATA_DIR` for server and client; a failing
   listener makes the process exit with an error.
 
+[1.0.13]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.13
 [1.0.12]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.12
 [1.0.11]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.11
 [1.0.9]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.9

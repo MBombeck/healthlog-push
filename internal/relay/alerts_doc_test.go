@@ -104,3 +104,27 @@ func TestAlertTableSeriesExistOnAFreshRelay(t *testing.T) {
 		t.Fatalf("checked only %d series of the alert table; the matcher is broken", checked)
 	}
 }
+
+// TestStopReasonsAreDocumented: the list under the alert table and the public list of metrics name every reason
+// of hlp_push_stopped, so an operator who sees one finds what it means.
+func TestStopReasonsAreDocumented(t *testing.T) {
+	for _, c := range []struct{ file, from, to, before, after string }{
+		{"../../docs/operations.md", "\n### Why the relay sends nothing\n", "\n## ", "\n- `", "`: "},
+		{"../../docs/transparency.md", "\n| `hlp_push_stopped` |", "\n", "", ""},
+	} {
+		raw, err := os.ReadFile(c.file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, part, ok := strings.Cut(string(raw), c.from)
+		if !ok {
+			t.Fatalf("%s has no place for the stops", c.file)
+		}
+		part, _, _ = strings.Cut(part, c.to)
+		for _, s := range stops {
+			if !strings.Contains(part, c.before+s.reason+c.after) {
+				t.Errorf("%s does not explain the reason %s", c.file, s.reason)
+			}
+		}
+	}
+}

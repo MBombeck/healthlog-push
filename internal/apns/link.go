@@ -57,6 +57,7 @@ type conn struct {
 	cur   providerToken
 	since time.Time     // first use of cur on this connection
 	spent bool          // Apple called cur expired or invalid
+	stuck bool          // Apple's last word about cur was a refusal, and there was no earlier token to go back to
 	good  providerToken // the token Apple last accepted on this connection
 }
 
@@ -92,7 +93,7 @@ func (c *conn) takes(newest providerToken, now time.Time) bool {
 	case newest == c.cur, c.holds(now):
 		return true
 	case now.Sub(c.since) >= tokenHold:
-		c.cur, c.since, c.spent = newest, now, false
+		c.cur, c.since, c.spent, c.stuck = newest, now, false, false
 		return true
 	}
 	return false
@@ -166,15 +167,17 @@ func (l *link) answered(c *conn, t providerToken, res *Result, now time.Time) (r
 	}
 	switch res.Outcome {
 	case Accepted, Unregistered, SoftInvalid, DeviceThrottled:
-		c.good = t
+		c.good, c.stuck = t, false
 	case ProviderTooMany:
 		// Apple refused the change, not the token before it: go on with that one for another tokenHold.
 		// When that one is too old by then, join opens a new connection for the new token.
 		if c.good != t && c.good.jwt != "" {
 			c.cur, c.since = c.good, now
+		} else {
+			c.stuck = true
 		}
 	case ProviderExpired, ProviderInvalid:
-		c.spent = true
+		c.spent, c.stuck = true, true
 		refresh = res.Outcome == ProviderExpired && now.Sub(c.since) >= tokenHold
 		// "To use this token, open a new connection." Only where this one took another key's token before.
 		if res.Reason == reasonUnrelatedKey && c.good.jwt != "" {
@@ -182,6 +185,32 @@ func (l *link) answered(c *conn, t providerToken, res *Result, now time.Time) (r
 		}
 	}
 	return refresh
+}
+
+// TokenUse is what the client knows about the provider token of one Apple host.
+type TokenUse struct {
+	Issued    int64     // iat of the signer's latest token; 0 when it has none that may be used
+	FirstUsed time.Time // first use of the token in use on the present connection; zero before the first push
+	// Refused says that Apple has refused the token and the next push can only go with the same one again, so
+	// that no push gets through until Apple takes it or the signer writes another.
+	Refused bool
+}
+
+// TokenUse reports on the production host, or the sandbox host.
+func (c *Client) TokenUse(sandbox bool) TokenUse {
+	jwt, iat, _ := c.Tokens.Token()
+	l := &c.production
+	if sandbox {
+		l = &c.sandbox
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	u := TokenUse{Issued: iat}
+	if cn := l.conn; cn != nil {
+		u.FirstUsed = cn.since
+		u.Refused = cn.stuck && !cn.out && (cn.cur == providerToken{jwt, iat} || cn.holds(clock(c.Now)))
+	}
+	return u
 }
 
 // drop takes c out of use.

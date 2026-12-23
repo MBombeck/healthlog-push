@@ -118,15 +118,17 @@ type PublicStats struct {
 
 // StatWindow is one window of completed days. Shares are of the items that went to Apple.
 type StatWindow struct {
-	From           string        `json:"from"`
-	To             string        `json:"to"`
-	Items          int64         `json:"items"`
-	Delivered      int64         `json:"delivered"`
-	DeliveredShare float64       `json:"deliveredShare"`
-	FailedShare    float64       `json:"failedShare"`
-	TokenGoneShare float64       `json:"tokenGoneShare"`
-	ThrottledShare float64       `json:"throttledShare"`
-	Latency        *StatsLatency `json:"latency"`
+	From           string  `json:"from"`
+	To             string  `json:"to"`
+	Items          int64   `json:"items"`
+	Delivered      int64   `json:"delivered"`
+	DeliveredShare float64 `json:"deliveredShare"`
+	FailedShare    float64 `json:"failedShare"`
+	TokenGoneShare float64 `json:"tokenGoneShare"`
+	ThrottledShare float64 `json:"throttledShare"`
+	// RefusedRequests are the push requests refused as a whole; none of their items is in Items or a share.
+	RefusedRequests int64         `json:"refusedRequests"`
+	Latency         *StatsLatency `json:"latency"`
 }
 
 // StatsLatency are percentiles of the time from the relay accepting an item to Apple's answer, each the
@@ -166,6 +168,7 @@ func (r *Relay) PublicStatsReport() PublicStats {
 		w := &StatWindow{From: store.DayString(first), To: store.DayString(last)}
 		var failed, gone, throttled int64
 		for d := first; d <= last; d++ {
+			w.RefusedRequests += r.globalLocked(d, countRequests, countRefused)
 			for _, c := range usageClasses {
 				w.Delivered += r.globalLocked(d, c, "accepted")
 				throttled += r.globalLocked(d, c, "device_throttled")

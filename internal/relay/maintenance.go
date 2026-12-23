@@ -89,6 +89,7 @@ func (r *Relay) Tick() {
 	now := r.nowLocked()
 	r.expireNoncesLocked(now)
 	r.forgetFutureFaultsLocked(now)
+	r.noteStopsLocked(now, true)
 	for ch, pc := range r.conflicts {
 		if now.After(pc.expires) {
 			delete(r.conflicts, ch)

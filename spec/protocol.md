@@ -112,10 +112,16 @@ knowing an instance id does not allow locking that instance out. The per-instanc
 `hlp_auth_failures_total{reason="bad_signature"}`.
 
 A nonce is recorded at step 8 and kept for 600 s (twice the skew), so a request cannot be replayed while its
-timestamp is valid. Because timestamps before the relay start are refused, a restart that empties the nonce
-store does not reopen a replay window. When the relay finds its clock set back, that moment takes the place of
-the start: nonces may have run out while the clock was ahead, and a start that lies in the future would refuse
-every request until the clock got there. An instance that receives `stale_timestamp` computes its offset from
+timestamp is valid. A restart empties the nonce store, so timestamps before the relay start are refused. When the
+relay finds its clock set back, that moment takes the place of the start: nonces may have run out while the clock
+was ahead, and a start that lies in the future would refuse every request until the clock got there.
+
+Known limitation: a request signed with a clock ahead of the relay's, by up to 300 s, carries a timestamp that may
+lie after that moment although the relay took the request before it. The relay no longer knows its nonce and takes
+the same request once more, until its timestamp is 300 s old. An instance keeps its clock close to the relay's to
+rule this out.
+
+An instance that receives `stale_timestamp` computes its offset from
 `relayTime` and retries once with a corrected time and a fresh nonce.
 
 After step 9 the relay records the week of contact for the instance (used for retention) and runs the
@@ -1200,7 +1206,7 @@ Instance-authenticated, empty body. `200`:
 
 | Field | Meaning |
 |---|---|
-| `state` | `misconfigured` (provider token rejected), `maintenance` (a pause of all classes for all tiers), `degraded` (breaker open or half-open, or store not writable), `ok` |
+| `state` | `misconfigured` (provider token rejected), `maintenance` (a pause of all classes for all tiers), `degraded` (breaker open or half-open, store not writable, no usable provider token, or Apple refuses the only one there is, see "Provider token"), `ok` |
 | `tier` | the instance's tier |
 | `limits` | the instance's tier limits, with its own device limit |
 | `devices` | the instance's active and provisional bindings and its device limit; `active` includes `soft_invalid` bindings |
@@ -1288,8 +1294,9 @@ platform and the Go release. A client must ignore fields it does not know. Signe
 
 Optional and off by default. A relay whose operator enables it answers public day aggregates of its work,
 signed like every other answer: no figure while fewer than three servers are registered, no window unless
-three or more servers had a push accepted on a completed day in it, completed UTC days and sums only. A
-client never needs it. The body is described in `docs/api.md` of the relay repository.
+three or more servers had a push accepted on a completed day in it, completed UTC days and sums only. Push
+requests refused as a whole are a figure of their own. A client never needs it. The body is described in
+`docs/api.md` of the relay repository.
 
 ### Human pages
 

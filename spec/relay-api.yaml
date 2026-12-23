@@ -919,9 +919,9 @@ components:
       type: string
       pattern: '^[A-Za-z0-9_-]{22}$'
     Token:
-      description: APNs device or activity token, hex (upper- or lowercase), 32 to 100 bytes.
+      description: APNs device or activity token, hex (upper- or lowercase), 64 to 512 characters, even length.
       type: string
-      pattern: '^([0-9A-Fa-f]{2}){32,100}$'
+      pattern: '^([0-9A-Fa-f]{2}){32,256}$'
     TokenTag:
       description: SHA-256("hl-push-token" || token)[0..16], lowercase hex.
       type: string
@@ -1283,6 +1283,9 @@ components:
       required: [state, tier, limits, devices, notice, relayTime, registration, wallet]
       properties:
         state:
+          description: >-
+            `misconfigured`: Apple rejected the relay's key. `maintenance`: every push is paused. `degraded`: the
+            breaker is not closed, the store is not writable, or the relay has no provider token that Apple takes.
           type: string
           enum: [ok, degraded, maintenance, misconfigured]
         tier: { $ref: "#/components/schemas/Tier" }
@@ -1418,6 +1421,9 @@ components:
         failedShare: { type: number }
         tokenGoneShare: { type: number }
         throttledShare: { type: number }
+        refusedRequests:
+          description: Signed push requests refused as a whole because the relay was not sending; in none of the other figures. Absent from relays up to 1.0.12.
+          type: integer
         latency:
           type: [object, "null"]
           required: [p50Seconds, p90Seconds, p99Seconds, daysCovered]

@@ -32,7 +32,7 @@ func (h *harness) fillNonces(insts []*instance, n int) *errBody {
 	now := h.clk.Now()
 	for _, i := range insts {
 		for k := range n {
-			if _, e := h.r.admitRequestLocked(h.r.instances[i.id], now.Unix(), strconv.Itoa(k), now); e != nil {
+			if _, e := h.r.admitRequestLocked(h.r.instances[i.id], now.Unix(), strconv.Itoa(k), false, now); e != nil {
 				return e
 			}
 		}

@@ -225,15 +225,15 @@ func (r *Relay) handleStatus(w http.ResponseWriter, req *http.Request) {
 	r.reply(w, req, http.StatusOK, resp)
 }
 
-// serviceStateLocked is the coarse state an instance sees.
+// serviceStateLocked is the coarse state an instance sees: that of the first stop that holds (stops.go), or
+// degraded while the breaker is half-open or the store does not accept writes.
 func (r *Relay) serviceStateLocked(t time.Time) string {
-	paused, _ := r.paused("all", "all", t)
-	switch {
-	case r.misconfiguredLocked():
-		return "misconfigured"
-	case paused:
-		return "maintenance"
-	case r.breaker.State(t) != BreakerClosed || !r.dbWritable:
+	for _, s := range stops {
+		if s.state != "" && s.active(r, t) {
+			return s.state
+		}
+	}
+	if r.breaker.State(t) != BreakerClosed || !r.dbWritable {
 		return "degraded"
 	}
 	return "ok"

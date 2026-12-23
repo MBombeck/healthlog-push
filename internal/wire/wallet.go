@@ -2,7 +2,6 @@ package wire
 
 import (
 	"encoding/base64"
-	"encoding/hex"
 	"regexp"
 	"strings"
 )
@@ -82,7 +81,6 @@ const (
 
 var (
 	walletRefRE   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-	passTokenRE   = regexp.MustCompile(`^[0-9a-fA-F]{64,200}$`)
 	passTypeIDRE  = regexp.MustCompile(`^pass\.[A-Za-z0-9.-]{1,120}$`)
 	teamIDRE      = regexp.MustCompile(`^[A-Z0-9]{10}$`)
 	walletOpsList = []string{WalletOpSign, WalletOpNotify, WalletOpInfo}
@@ -94,8 +92,8 @@ func ValidPassTypeID(s string) bool { return passTypeIDRE.MatchString(s) }
 // ValidTeamID checks a ten-character Apple team identifier.
 func ValidTeamID(s string) bool { return teamIDRE.MatchString(s) }
 
-// ParseWalletNotify parses a notify body: 1 to 50 items, unique refs, even-length hex tokens of 32 to 100
-// bytes. It returns the items and their tokens as bytes.
+// ParseWalletNotify parses a notify body: 1 to 50 items, unique refs, hex tokens of up to
+// PassTokenHexMax characters. It returns the items and their tokens as bytes.
 func ParseWalletNotify(b []byte) ([]WalletNotifyItem, [][]byte, error) {
 	var nb WalletNotifyBody
 	if err := DecodeStrict(b, &nb); err != nil || len(nb.Items) == 0 || len(nb.Items) > WalletNotifyMax {
@@ -104,11 +102,11 @@ func ParseWalletNotify(b []byte) ([]WalletNotifyItem, [][]byte, error) {
 	seen := map[string]bool{}
 	toks := make([][]byte, len(nb.Items))
 	for i, it := range nb.Items {
-		if !walletRefRE.MatchString(it.Ref) || seen[it.Ref] || !passTokenRE.MatchString(it.Token) || len(it.Token)%2 != 0 {
+		if !walletRefRE.MatchString(it.Ref) || seen[it.Ref] {
 			return nil, nil, ErrInvalid
 		}
 		seen[it.Ref] = true
-		t, err := hex.DecodeString(it.Token)
+		t, err := parseHexToken(it.Token, PassTokenHexMax)
 		if err != nil {
 			return nil, nil, ErrInvalid
 		}

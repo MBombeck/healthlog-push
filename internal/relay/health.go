@@ -22,6 +22,7 @@ func (r *Relay) MetricsHandler() http.Handler {
 		// The held gauges are computed only when the scrape is going to show them anew.
 		if r.Metrics.HeldDue(now, heldRefresh) {
 			r.usageGauges()
+			r.earlyGauges(now)
 			r.Metrics.Set("hlp_queue_depth", float64(r.q.Len()))
 		}
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
@@ -52,7 +53,7 @@ func (r *Relay) Health() (HealthStatus, bool) {
 	// third parties (instances sending traffic or reporting receipts), so they are shown but never turn the
 	// status.
 	switch {
-	case r.misconfiguredLocked() || (r.cfg.ProviderTokenOK != nil && !r.cfg.ProviderTokenOK()):
+	case r.misconfiguredLocked() || r.noProviderToken():
 		h.Status = "down"
 	case !h.DBWritable:
 		h.Status = "degraded"
