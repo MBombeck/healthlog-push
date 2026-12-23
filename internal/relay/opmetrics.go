@@ -156,6 +156,7 @@ func (r *Relay) describeOperational() {
 	m.Help("hlp_activity_refused_total", "Live Activity items refused, by the check that refused them.")
 	m.Help("hlp_deliveries_by_key_slot_total", "Accepted deliveries by the pinned slot of the relay identity key.")
 	m.Help("hlp_registrations_rejected_total", "Refused new registrations by reason.")
+	m.Help("hlp_refusals_total", "Requests refused as a whole, by error code.")
 	m.Help("hlp_rate_limited_total", "Requests refused by a rate limit, by surface.")
 	m.Histogram("hlp_delivery_latency_seconds", latencyBounds...)
 	// Every series of the closed sets exists from the start, so a series does not appear only once
@@ -191,14 +192,18 @@ func (r *Relay) describeOperational() {
 	for _, s := range rateSurfaces {
 		m.Add("hlp_rate_limited_total", 0, "surface", s)
 	}
+	for _, c := range refusalCodes {
+		m.Add("hlp_refusals_total", 0, "code", c)
+	}
 	m.Set("hlp_queue_depth", 0)
 	r.describeStops()
 	r.describeAlertSeries()
 }
 
-// Results of hlp_push_total that the alert table of docs/operations.md watches; with the three classes they
-// exist from the start.
-var alertPushResults = []string{"apns_unavailable", "relay_misconfigured", "apns_rejected", "queue_full"}
+// Results of hlp_push_total that say the relay or Apple did not take an item for a reason that is not the
+// instance's; the alert table of docs/operations.md watches them. With the three classes they exist from the
+// start.
+var alertPushResults = []string{"apns_unavailable", "relay_misconfigured", "apns_rejected", "queue_full", "maintenance"}
 
 // bindingResults are the values of hlp_bindings_total.
 var bindingResults = []string{"bound", "conflict", "challenge_resolved", "opt_out_lifted", "unbound_instance",

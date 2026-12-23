@@ -119,6 +119,44 @@ func TestStatsShares(t *testing.T) {
 	}
 }
 
+// TestStatsNameRefusedRequests: a push request the relay turns away as a whole reaches Apple with none of its
+// items, so it is in no share; the statistics say how many there were instead of looking like a quiet day. What
+// is refused for other reasons, or asks for something else, is not among them.
+func TestStatsNameRefusedRequests(t *testing.T) {
+	h := newHarness(t, withPublicStats)
+	i := h.pushedToday(0x91)
+	h.pushedToday(0x92)
+	h.pushedToday(0x93)
+	d := newDevice(0x91)
+	refused := func(want string) {
+		t.Helper()
+		if rp, _ := i.push(alertItem("a", d), silentItem("b", d)); rp.Status != http.StatusServiceUnavailable || rp.str("error") != want {
+			t.Fatalf("%d %s, want %s", rp.Status, rp.Raw, want)
+		}
+	}
+	_ = h.r.SetPause("all", "all", time.Minute)
+	refused("maintenance")
+	_ = h.r.Resume()
+	_ = h.r.BreakerCommand("open")
+	refused("relay_misconfigured")
+	_ = h.r.BreakerCommand("close")
+	if rp := i.do(http.MethodPost, "/v1/push", []byte(`{"items":[]}`)); rp.str("error") != "invalid_item" {
+		t.Fatalf("%d %s", rp.Status, rp.Raw)
+	}
+	h.fillStore(i)
+	refused("overloaded")
+	if rp := i.do(http.MethodGet, "/v1/status", nil); rp.str("error") != "overloaded" {
+		t.Fatalf("%d %s", rp.Status, rp.Raw)
+	}
+	h.r.Tick()
+	h.clk.Add(24 * time.Hour)
+	rp, ps := h.getStats()
+	w := ps.Windows["7d"]
+	if w == nil || w.RefusedRequests != 3 || w.Items != 3 || w.Delivered != 3 || w.FailedShare != 0 {
+		t.Fatalf("%s, want three refused requests beside three delivered items", rp.Raw)
+	}
+}
+
 // TestStatsCached: the answer is computed at most every statsRefresh; inside that time new completed-day
 // figures do not show.
 func TestStatsCached(t *testing.T) {

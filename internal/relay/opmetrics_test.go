@@ -255,6 +255,7 @@ func labelValues() map[string][]string {
 	return map[string][]string{
 		"class":      {"alert", "silent", "liveactivity", "unknown"},
 		"result":     results,
+		"code":       refusalCodes,
 		"status":     statusClasses,
 		"reason":     append(append(append([]string{"bad_signature"}, apns.ReasonLabels()...), registrationRejections...), stopReasons...),
 		"tier":       append(slices.Clone(stateTiers), tierOther),

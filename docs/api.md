@@ -717,7 +717,7 @@ Signed; `HL-Nonce` is optional.
 ```json
 {"minInstances":3,"shown":true,"granularity":"day","uptimeHours":52,
  "windows":{"7d":{"from":"2026-11-17","to":"2026-11-23","items":5120,"delivered":5087,"deliveredShare":0.9936,
-   "failedShare":0.0012,"tokenGoneShare":0.0047,"throttledShare":0.0005,
+   "failedShare":0.0012,"tokenGoneShare":0.0047,"throttledShare":0.0005,"refusedRequests":4,
    "latency":{"p50Seconds":0.15,"p90Seconds":0.25,"p99Seconds":1,"daysCovered":2}},
   "30d":null}}
 ```
@@ -737,10 +737,18 @@ The rules that keep it from describing anyone:
 in it. `deliveredShare` is what Apple accepted, `failedShare` what failed on the relay's or Apple's side
 (`apns_unavailable`, `apns_rejected`, `relay_misconfigured`), `tokenGoneShare` what Apple reported as a
 token no longer valid (`unregistered`, `soft_invalid`, `activity_gone`), and `throttledShare` what Apple
-throttled for the device. Shares are rounded to four places. The latency percentiles are the upper bounds
-of the buckets of `hlp_delivery_latency_seconds` they fall in, so "at most this long"; the per-day
-histogram behind them lives in memory, and `daysCovered` says over how many days of the window the relay
-has been running. `uptimeHours` is the time since the process started, in whole hours.
+throttled for the device. Shares are rounded to four places.
+
+`refusedRequests` are the push requests the relay turned away as a whole with a `503` because it was not
+sending: paused, its key rejected by Apple, its breaker open, or its nonce store full. Apple never saw their
+items, so they are in none of the figures above. It counts requests and not notifications, and a server repeats
+a refused request, so one notification can be behind several. Requests refused before their signature was
+checked are left out, because anybody can cause them. Relays up to 1.0.12 do not have the field.
+
+The latency percentiles are the upper bounds of the buckets of `hlp_delivery_latency_seconds` they fall in, so
+"at most this long"; the per-day histogram behind them lives in memory, and `daysCovered` says over how many
+days of the window the relay has been running. `uptimeHours` is the time since the process started, in whole
+hours.
 
 ### GET /privacy, GET /terms, GET /.well-known/security.txt, GET /
 

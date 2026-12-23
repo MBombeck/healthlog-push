@@ -133,7 +133,8 @@ than stated here, by at most the length of the outage.
 - Per-server day counters: notifications sent, invalid tokens and device moves, without class. Kept for
   7 days, used for limits and abuse detection.
 - Relay-wide day counters: per day, notification class and result, the number of notifications; per day,
-  the number of registrations and of opt-outs; the busiest minute of the day. No instance id, no device.
+  the number of registrations, of opt-outs and of delivery requests the relay turned away because it was not
+  sending; the busiest minute of the day. No instance id, no device.
   Kept for 400 days.
 - Operator state: pauses, registration mode, the current notice, the recovery window and one-time
   registration codes (as hashes). No personal data.
@@ -195,8 +196,9 @@ keeps these values for 6 months.
 
 The relay also publishes day totals for everyone at https://push.healthlog.dev/stats: over the last 7 and
 30 completed UTC days, how many notifications went to Apple, the shares Apple accepted, that failed, whose
-token was no longer valid or that Apple throttled, how long Apple took to answer (as coarse upper bounds),
-and how long the relay has been running. Nothing is shown while fewer than three servers are registered,
+token was no longer valid or that Apple throttled, how many delivery requests the relay turned away because it
+was not sending, how long Apple took to answer (as coarse upper bounds), and how long the relay has been
+running. Nothing is shown while fewer than three servers are registered,
 and a period stays empty unless at least three servers had a notification accepted on a completed day in
 it. The totals name no server, no device, no class of notification, no number of servers and no time of
 day.

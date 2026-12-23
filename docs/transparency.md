@@ -74,7 +74,7 @@ The operator's monitoring keeps the scraped values for **6 months**, then delete
 
 | Metric | What it counts | Labels | Why it exists | Refreshed |
 |---|---|---|---|---|
-| `hlp_push_total` | push items by outcome | `class` (alert, silent, liveactivity), `result` (accepted, a refusal or an Apple outcome) | whether pushes get through, and which limit or answer stops them | every 5 min |
+| `hlp_push_total` | push items by outcome, those of a request the relay refused as a whole among them; an item sent again after a refusal counts again | `class` (alert, silent, liveactivity; unknown for an item refused before its class was checked), `result` (accepted, a refusal or an Apple outcome) | whether pushes get through, and which limit or answer stops them | every 5 min |
 | `hlp_apns_requests_total` | requests the relay sends to Apple, every kind together | none | whether and when pushes go to Apple, without saying which kind | live |
 | `hlp_apns_sends_total` | requests the relay sends to Apple | `kind` (alert, silent_sync, silent_wake, la_start, la_update, la_end) | which kind of push the load comes from; `silent_wake` is the relay's own challenge push, `silent_sync` a background push an instance sends | every 5 min |
 | `hlp_apns_connections_total` | requests the relay sends to Apple, by whether the request opened a new connection or went over one already open | `connection` (new, reused) | how often a push pays for a new TCP and TLS setup to Apple (two or three extra round trips); the share of `reused` is the connection reuse ratio | every 5 min |
@@ -96,6 +96,7 @@ The operator's monitoring keeps the scraped values for **6 months**, then delete
 | `hlp_challenges_total` | challenge pushes sent | `result` (Apple's classified outcome) | whether conflict challenges reach devices | every 5 min |
 | `hlp_invalid_budget_exceeded_total` | times an instance exceeded its invalid-token budget | none | an abuse alarm; which instance it was is only in the admin socket | every 5 min |
 | `hlp_requests_total` | HTTP responses | `status` (2xx, 4xx, 5xx) | error rates | live |
+| `hlp_refusals_total` | requests refused as a whole | `code` (the `error` of the answer, from the fixed list in [protocol.md](../spec/protocol.md); the errors that tell a server it is suspended, revoked or blocked for Wallet count together as blocked) | why requests are refused: a server with a wrong clock, one that is too old, a scanner, or the relay itself | every 5 min |
 | `hlp_body_budget_refused_total` | requests refused because the budget for request bodies in flight was full | none | flood detection | every 5 min |
 | `hlp_nonce_store_refused_total` | signed requests refused because the store of the last ten minutes' nonces was full | none | flood detection | every 5 min |
 | `hlp_connections_rejected_total` | connections refused at the connection caps | none | flood detection | every 5 min |
@@ -126,6 +127,7 @@ The questions the metrics answer, as Prometheus queries over a day (`[1d]`) or a
 | How many pushes get through? | `sum(rate(hlp_push_total{result="accepted"}[1d])) / sum(rate(hlp_push_total[1d]))` |
 | How often does Apple refuse? | `sum(rate(hlp_apns_rejections_total[1d])) / sum(rate(hlp_apns_requests_total[1d]))` |
 | How often is a connection to Apple reused? | `sum(rate(hlp_apns_connections_total{connection="reused"}[7d])) / sum(rate(hlp_apns_connections_total[7d]))` |
+| Why does the relay refuse requests? | `sum by (code) (increase(hlp_refusals_total[1d]))` |
 | Is the relay refusing work for capacity? | `rate(hlp_queue_dropped_total[1d])`, `hlp_queue_depth`, `rate(hlp_connections_rejected_total[1d])` |
 | Is something wrong right now? | `hlp_push_stopped`, `hlp_breaker_open`, `hlp_apns_misconfigured`, `hlp_db_writable` |
 

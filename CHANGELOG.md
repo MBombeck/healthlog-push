@@ -15,11 +15,19 @@ All notable changes to this project are documented in this file. The format foll
   alert where no other alert line says so, and `admin stats` lists the reasons under `stopped`. The hosted relay
   had stopped 19 times for 20 minutes in 30 days without a trace but a few 5xx. The gauge is current at every
   scrape, the eighth metric that is; the privacy notice (version 1.5) says so.
+- `hlp_refusals_total{code}` counts the requests refused as a whole by the `error` of the answer. Until now they
+  were one number per status class, so a server with a wrong clock could not be told from a scanner. The errors
+  that tell a server it is suspended, revoked or blocked for Wallet count together as `blocked`.
+- `/stats` has `refusedRequests`: the push requests of the window that the relay turned away as a whole because it
+  was not sending. The other figures keep their meaning, items that went to Apple; a day without sending looked
+  like a quiet day in them.
 
 ### Changed
 
 - `GET /v1/status` answers `"state":"degraded"` while the relay has no usable provider token or Apple refuses the
   only one. It said `ok` although no push could go out. The value is not new.
+- `hlp_push_total` counts the items of a push request refused as a whole, under the reason of the refusal. They
+  were in no metric, so the share of pushes that got through looked better than it was.
 
 ### Fixed
 

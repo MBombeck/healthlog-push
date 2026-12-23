@@ -96,6 +96,7 @@ func (r *Relay) reply(w http.ResponseWriter, req *http.Request, status int, v an
 		if body, err = json.Marshal(v); err != nil || len(body) > maxResponseBytes {
 			// The documented maximum is a promise to clients; nothing larger ever leaves the relay.
 			status, body = http.StatusInternalServerError, []byte(`{"error":"internal"}`)
+			r.Metrics.Inc("hlp_refusals_total", "code", "internal")
 		}
 	}
 	h := w.Header()
@@ -119,10 +120,12 @@ func errStorage(retry time.Duration) errBody {
 	return e
 }
 
+// fail refuses a request. Every refusal goes through here and is counted by its error.
 func (r *Relay) fail(w http.ResponseWriter, req *http.Request, status int, e errBody) {
 	if e.RetryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(e.RetryAfter))
 	}
+	r.Metrics.Inc("hlp_refusals_total", "code", refusalLabel(e.Error))
 	r.reply(w, req, status, e)
 }
 
@@ -216,6 +219,9 @@ func (r *Relay) auth(w http.ResponseWriter, req *http.Request, limit int64) (*in
 	}
 	now = r.nowLocked() // the body took its time
 	if status, e := r.admitRequestLocked(s, ts, nonce, now); e != nil {
+		if status == http.StatusServiceUnavailable && req.URL.Path == "/v1/push" {
+			r.pushRefusedLocked(now)
+		}
 		r.fail(w, req, status, *e)
 		return nil, nil, false
 	}

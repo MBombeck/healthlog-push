@@ -153,6 +153,16 @@ func TestEveryStopIsVisible(t *testing.T) {
 	}
 }
 
+// fillStore fills the relay-wide nonce store with live nonces of one instance.
+func (h *harness) fillStore(i *instance) {
+	h.r.mu.Lock()
+	defer h.r.mu.Unlock()
+	s := h.r.instances[i.id]
+	for len(h.r.nonces) < nonceTotalMax {
+		h.r.nonces = append(h.r.nonces, heldNonce{s, "x", h.clk.Now().Unix() + 2*wire.ClockSkew})
+	}
+}
+
 // TestFullNonceStoreIsAStop: the store full for all instances turns every signed request away. It comes and
 // goes with every nonce that runs out, so it counts as over only after a minute without a refusal. One
 // instance that has used up its own share is not a stop.
@@ -162,12 +172,7 @@ func TestFullNonceStoreIsAStop(t *testing.T) {
 	if e := h.fillNonces([]*instance{greedy}, noncePerInst+1); e == nil || h.stopped(t) != nil {
 		t.Fatalf("one instance over its own share: %+v, stopped %v", e, h.stopped(t))
 	}
-	h.r.mu.Lock()
-	filler := h.r.instances[greedy.id]
-	for len(h.r.nonces) < nonceTotalMax {
-		h.r.nonces = append(h.r.nonces, heldNonce{filler, "x", h.clk.Now().Unix() + 2*wire.ClockSkew})
-	}
-	h.r.mu.Unlock()
+	h.fillStore(greedy)
 	if rp := bystander.do(http.MethodGet, "/v1/status", nil); rp.str("error") != "overloaded" {
 		t.Fatalf("%d %s", rp.Status, rp.Raw)
 	}
