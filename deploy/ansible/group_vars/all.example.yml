@@ -49,7 +49,7 @@ healthlog_push_apns_team_id: FGHIJ67890
 
 # cosign is pinned in the role defaults (version and SHA-256 per architecture). Override both together
 # only after checking the binaries against their .sigstore.json bundles.
-# healthlog_push_cosign_version: v3.1.4
+# healthlog_push_cosign_version: v3.1.7
 
 # Registration mode of a new store (invite is the default; open only on purpose).
 healthlog_push_registration_mode: invite
