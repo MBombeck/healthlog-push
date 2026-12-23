@@ -1289,7 +1289,8 @@ platform and the Go release. A client must ignore fields it does not know. Signe
 Optional and off by default. A relay whose operator enables it answers public day aggregates of its work,
 signed like every other answer: no figure while fewer than three servers are registered, no window unless
 three or more servers had a push accepted on a completed day in it, completed UTC days and sums only. Push
-requests refused as a whole are a figure of their own. A client never needs it. The body is described in `docs/api.md` of the relay repository.
+requests refused as a whole are a figure of their own. A client never needs it. The body is described in
+`docs/api.md` of the relay repository.
 
 ### Human pages
 

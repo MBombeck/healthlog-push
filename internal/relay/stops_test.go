@@ -17,16 +17,18 @@ import (
 func (h *harness) stopLines() []string {
 	var out []string
 	for _, line := range strings.Split(h.logs.String(), "\n") {
-		var m map[string]any
-		if json.Unmarshal([]byte(line), &m) != nil {
+		var l struct {
+			Action, Reason, Level string
+			Value                 int64
+		}
+		if json.Unmarshal([]byte(line), &l) != nil {
 			continue
 		}
-		switch a := m["action"].(string); a {
+		switch l.Action {
 		case "relay.push_stopped":
-			level, _ := m["level"].(string)
-			out = append(out, strings.TrimSpace("stopped "+m["reason"].(string)+" "+level))
+			out = append(out, strings.TrimSpace("stopped "+l.Reason+" "+l.Level))
 		case "relay.push_resumed":
-			out = append(out, "resumed "+m["reason"].(string)+" "+(time.Duration(m["value"].(float64))*time.Second).String())
+			out = append(out, "resumed "+l.Reason+" "+(time.Duration(l.Value)*time.Second).String())
 		}
 	}
 	return out
