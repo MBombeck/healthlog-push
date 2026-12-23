@@ -36,6 +36,8 @@ All notable changes to this project are documented in this file. The format foll
   serves production and sandbox counts them separately, so a key limited to production does not stop
   production because of a sandbox device. After `UnrelatedKeyIdInToken` the relay opens a new connection, as
   Apple asks.
+- The signer replaces a provider token dated in the future at once. One written while the clock was ahead was
+  refused by Apple and, after a restart of the signer, never became due.
 - A wrong clock no longer deletes anything. The daily run took the day from the wall clock, so a host that
   started before its time was set could lose provisional bindings (three days ahead), instances without a
   device (five weeks) or every binding, instance and opt-out block (months), and the export was written

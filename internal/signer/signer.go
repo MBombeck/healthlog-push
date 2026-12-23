@@ -80,8 +80,8 @@ type Signer struct {
 	last       time.Time
 }
 
-// Step writes a new token when none exists, when the current one is due, or when a refresh was requested
-// since the last one. It returns whether it wrote.
+// Step writes a new token when none exists, when the current one is due or dated in the future, or when a
+// refresh was requested since the last one. It returns whether it wrote.
 func (s *Signer) Step() (bool, error) {
 	now := s.Now()
 	if s.last.IsZero() {
@@ -99,7 +99,10 @@ func (s *Signer) Step() (bool, error) {
 			refresh = fi.ModTime().After(s.last) && !fi.ModTime().After(now)
 		}
 	}
-	if !s.last.IsZero() && now.Sub(s.last) < RenewEvery && !refresh {
+	// Both on the wall clock (Round drops the monotonic reading): when it was ahead and is right again, the
+	// token's date is wrong, however little time has passed. Apple refuses it.
+	ahead := s.last.Round(0).After(now.Round(0))
+	if !s.last.IsZero() && now.Sub(s.last) < RenewEvery && !refresh && !ahead {
 		return false, nil
 	}
 	tok, err := MakeJWT(s.Key, s.KeyID, s.TeamID, now)

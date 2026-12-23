@@ -119,6 +119,31 @@ func TestRenewalTiming(t *testing.T) {
 	}
 }
 
+// TestTokenFromTheFutureIsReplaced: a token written while the clock was ahead is refused by Apple and never
+// gets due by its age. Once the clock is right, the running signer and one that starts then both write a new
+// one at the next step.
+func TestTokenFromTheFutureIsReplaced(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for _, restart := range []bool{false, true} {
+		clk := now.Add(98 * 24 * time.Hour)
+		s := &Signer{Key: testKey(t), KeyID: "K", TeamID: "T", Dir: t.TempDir(), Now: func() time.Time { return clk }}
+		if w, err := s.Step(); !w || err != nil {
+			t.Fatal("no first token", err)
+		}
+		clk = now
+		if restart {
+			s = &Signer{Key: s.Key, KeyID: "K", TeamID: "T", Dir: s.Dir, Now: s.Now}
+		}
+		if w, err := s.Step(); !w || err != nil {
+			t.Fatalf("restart %v: a token 98 days ahead was kept (%v)", restart, err)
+		}
+		clk = now.Add(PollInterval)
+		if w, _ := s.Step(); w {
+			t.Fatalf("restart %v: renewed again right after", restart)
+		}
+	}
+}
+
 // verifyJWT checks an ES256 token against a public key.
 func verifyJWT(pub *ecdsa.PublicKey, jwt string) bool {
 	i := strings.LastIndexByte(jwt, '.')
