@@ -103,6 +103,9 @@ stops at the first failure:
 | 8 | the nonce store has room (2000 per instance, 200000 in total, counting only nonces that are still kept) | `503 overloaded`, retry about 5 s |
 | 9 | when the relay has a minimum server version configured: `HL-Client` parses and its version is not lower | `426 min_server_version` |
 
+Step 2 is repeated right before step 5, because the body can take its time: the window and the nonce are judged
+by the same reading of the clock.
+
 The signature is always verified. Failed attempts are never a reason to refuse a request that verifies, so
 knowing an instance id does not allow locking that instance out. The per-instance bad-signature bucket
 (`badSignatureBurst`) only limits how often a failure is counted in the metric
@@ -110,7 +113,9 @@ knowing an instance id does not allow locking that instance out. The per-instanc
 
 A nonce is recorded at step 8 and kept for 600 s (twice the skew), so a request cannot be replayed while its
 timestamp is valid. Because timestamps before the relay start are refused, a restart that empties the nonce
-store does not reopen a replay window. An instance that receives `stale_timestamp` computes its offset from
+store does not reopen a replay window. When the relay finds its clock set back, that moment takes the place of
+the start: nonces may have run out while the clock was ahead, and a start that lies in the future would refuse
+every request until the clock got there. An instance that receives `stale_timestamp` computes its offset from
 `relayTime` and retries once with a corrected time and a fresh nonce.
 
 After step 9 the relay records the week of contact for the instance (used for retention) and runs the
@@ -246,7 +251,8 @@ blocks promotion on that day and the next, so neither the day change nor a resta
 promoted while the last 7 days (today and the six days before, the same window as the operator's suspects
 list) show more than 20 rebinds, or more than 20 % invalid tokens over at least 10 sends. A `standard` instance whose device limit is the default 50
 is raised to 80 after 30 quiet days with more than 80 % of the limit in use. The operator can set a device
-limit from 1 to 150.
+limit from 1 to 150. On a day on which the relay finds its clock moved by anything but one day (see
+[Retention](#retention)), nothing is promoted or raised.
 
 ## Device binding
 
@@ -353,6 +359,8 @@ device token instead and answers `409`:
   per day. One instance therefore cannot use up the challenge of another, and an instance can wake a device
   at most once a day. Over either limit the answer is `409 binding_conflict` with `reason: challenge_quota`
   and no push is sent.
+- While Apple refuses the relay's key in the request's environment, no challenge is started and none is
+  counted; the answer is the same as in the next point.
 - When the challenge push cannot be queued, the token's and the instance's challenge counts are given back,
   the pending challenge is dropped, and the answer is `409 binding_conflict` with `reason: challenge_unsent`
   and `retryAfter` (about 1 minute).
@@ -920,8 +928,8 @@ through its server. A missing timestamp, or one before 2015, counts as not stale
 | any of the three above while the breaker is open or half-open | `503 relay_misconfigured` | nothing is deleted or marked; the invalid-token budget is still charged unless the binding is established (has had an accepted push) | no |
 | `429 TooManyRequests` | `429 device_quota`, scope `device`, retry about 1 h | this class is suspended for this device for 1 h | no |
 | `403 ExpiredProviderToken` | `503 apns_unavailable`, retry about 30 s | the next newer provider token goes out at once; one is requested when the token has been in use for 21 minutes (see "Provider token") | no |
-| `403` for the provider token or its key: `InvalidProviderToken`, `MissingProviderToken`, `BadEnvironmentKeyIdInToken` (also spelled `BadEnvironmentKeyInToken`), `UnrelatedKeyIdInToken` | `503 relay_misconfigured` | the first rejection is recorded; it is forgotten once Apple accepts a push with a newer token. When the next renewed token is rejected as well, the relay stops sending to Apple until the operator resets it. This is counted per environment, because a key can be limited to one: on a relay that serves both, two rejections in a row in sandbox stop only sandbox items (`503 relay_misconfigured` per item), and in production the relay as a whole. After `UnrelatedKeyIdInToken` the next push opens a new connection | no |
-| `429 TooManyProviderTokenUpdates` | `503 apns_unavailable`, retry about 30 s | the next push goes out with the provider token Apple accepted before; nothing is held back | no |
+| `403` for the provider token or its key: `InvalidProviderToken`, `MissingProviderToken`, `BadEnvironmentKeyIdInToken` (also spelled `BadEnvironmentKeyInToken`), `UnrelatedKeyIdInToken` | `503 relay_misconfigured` | the first rejection is recorded; it is forgotten once Apple accepts a push with a newer token. When the next renewed token is rejected as well, the relay stops sending to Apple until the operator resets it, or until the clock turns out to have been ahead: a rejected token dated later than now is no word about the key and is forgotten within a minute. This is counted per environment, because a key can be limited to one: on a relay that serves both, two rejections in a row in sandbox stop only sandbox items (`503 relay_misconfigured` per item), and in production the relay as a whole. After `UnrelatedKeyIdInToken` the next push opens a new connection | no |
+| `429 TooManyProviderTokenUpdates` | `503 apns_unavailable`, retry about 30 s | the next push goes out with the provider token Apple accepted before on the connection, when there is one that is at most 55 minutes old, and otherwise with the new one again; nothing is held back | no |
 | other `4xx` | `502 apns_rejected` with `reason` | nothing | yes |
 | `5xx`, timeout, connection error | `503 apns_unavailable`, retry about 30 s | nothing | no |
 | no provider token available | `503 apns_unavailable`, retry about 30 s | `/healthz` reports `down` | no |
@@ -980,13 +988,14 @@ fresh provider token (ES256 JWT) to a file the relay reads. The relay:
 - goes on with the last token Apple accepted, for another 21 minutes and while it is young enough, when Apple
   refuses a new one with `429 TooManyProviderTokenUpdates`,
 - on `ExpiredProviderToken` asks for a refresh by touching a marker file, but only once the token has been in
-  use for 21 minutes; the signer answers within 10 s,
+  use for 21 minutes, because with a wrong clock Apple refuses every new token as well and each would cost a
+  new connection; the signer answers within 10 s,
 - never signs a provider token itself.
 
 Apple refuses a token whose `iat` is more than an hour old and "a new token more than once every 20 minutes on
 the same connection". It counts from the use of a token, not from its `iat`: when little is sent, a token can
 be used for the first time shortly before the signer writes the next one. The 21 minutes above are the only
-rule for when Apple sees a new token. The signer renews every 30 minutes whatever is sent, so a token is at
+rule for when Apple sees a new token. The signer renews every 30 minutes by the wall clock, whatever is sent, so a token is at
 most 30 minutes old at its first use and leaves at 52 minutes at the latest, without a new connection.
 
 With no usable token every send ends in `apns_unavailable` and `/healthz` reports `down`.

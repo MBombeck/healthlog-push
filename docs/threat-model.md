@@ -310,14 +310,16 @@ app does not depend on the relay for anything else. Protections against a self-i
   refused provider token update (`TooManyProviderTokenUpdates`) stops nothing;
 - a renewed provider token goes to Apple only when the last one has been in use for 21 minutes on the
   connection, because Apple refuses a new one sooner than after 20; when it refuses one all the same, the
-  relay goes on with the token before;
+  relay goes on with the token before, if it has one that is young enough;
 - the send queue always admits when it is empty, so a run of slow sends during an Apple outage cannot lock it
   shut; pushes that wait for a connection to Apple fail together with the one that opens it, so an unreachable
   Apple costs one timeout and not one per push;
 - a provider-token rejection is forgotten once Apple accepts a newer token, so an old rejection followed much
   later by a single new one does not stop the relay;
 - a clock that is wrong by days or months, for example on a host that started before its time was set, deletes
-  no binding, instance or block: the retention moves on only one day per daily run and one more to catch up;
+  no binding, instance or block: the retention moves on only one day per daily run and one more to catch up.
+  Once it is right, everybody is served at once: what the relay remembers from the wrong time (its start,
+  nonces, a rejected provider token) holds nobody back;
 - a store that cannot be written keeps the push path working from memory and refuses only new bindings and
   registrations;
 - a database with proven damage is moved aside at start (under a new name, never over an earlier copy) and
