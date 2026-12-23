@@ -156,7 +156,8 @@ func (r *Relay) logSummaryLocked(now time.Time) {
 	if r.activeInstancesLocked() >= fewInstances {
 		period, name = time.Minute, "minute"
 	}
-	if now.Sub(r.summary.start) < period {
+	// The ticker comes a little early or late, and the line belongs to every tick.
+	if now.Sub(r.summary.start) < period-5*time.Second {
 		return
 	}
 	var p95 int64

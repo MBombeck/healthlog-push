@@ -211,3 +211,20 @@ func TestPromotionAroundAJump(t *testing.T) {
 		t.Fatal("not promoted on the second day after an outage")
 	}
 }
+
+// TestSummaryLineEveryTick: the ticker comes a little early or late, and a line has to follow every tick all the
+// same, or it says "minute" and covers two.
+func TestSummaryLineEveryTick(t *testing.T) {
+	h := newHarness(t)
+	for range fewInstances {
+		h.register()
+	}
+	before := strings.Count(h.logs.String(), `"relay.summary"`)
+	for n := range 10 {
+		h.clk.Add(time.Minute + []time.Duration{-100, 100}[n%2]*time.Millisecond)
+		h.r.Tick()
+	}
+	if got := strings.Count(h.logs.String(), `"relay.summary"`) - before; got != 10 {
+		t.Fatalf("%d lines in 10 ticks:\n%s", got, h.logs)
+	}
+}
