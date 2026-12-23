@@ -996,9 +996,6 @@ fresh provider token (ES256 JWT) to a file the relay reads. The relay:
   or Apple called it expired or invalid,
 - goes on with the last token Apple accepted, for another 21 minutes and while it is young enough, when Apple
   refuses a new one with `429 TooManyProviderTokenUpdates`,
-- on `ExpiredProviderToken` asks for a refresh by touching a marker file, but only once the token has been in
-  use for 21 minutes, because with a wrong clock Apple refuses every new token as well and each would cost a
-  new connection; the signer answers within 10 s,
 - never signs a provider token itself.
 
 Apple refuses a token whose `iat` is more than an hour old and "a new token more than once every 20 minutes on

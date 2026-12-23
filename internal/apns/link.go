@@ -155,15 +155,12 @@ func (l *link) send(c *conn, opens bool, req *http.Request, tr *http.Transport, 
 	return resp, nil
 }
 
-// answered applies what Apple's answer to a request on c with token t says about the token. It reports
-// whether the signer should be asked for a new one ahead of its schedule: for an expired token, but only once
-// it has had its time. A newer one would go out at once, on a new connection, and if the clock is wrong Apple
-// calls that one expired as well: asking right away would mean a new token and a new connection with every push.
-func (l *link) answered(c *conn, t providerToken, res *Result, now time.Time) (refresh bool) {
+// answered applies what Apple's answer to a request on c with token t says about the token.
+func (l *link) answered(c *conn, t providerToken, res *Result, now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if c != l.conn || t != c.cur { // a late answer about a token that has been replaced since
-		return false
+		return
 	}
 	switch res.Outcome {
 	case Accepted, Unregistered, SoftInvalid, DeviceThrottled:
@@ -178,13 +175,11 @@ func (l *link) answered(c *conn, t providerToken, res *Result, now time.Time) (r
 		}
 	case ProviderExpired, ProviderInvalid:
 		c.spent, c.stuck = true, true
-		refresh = res.Outcome == ProviderExpired && now.Sub(c.since) >= tokenHold
 		// "To use this token, open a new connection." Only where this one took another key's token before.
 		if res.Reason == reasonUnrelatedKey && c.good.jwt != "" {
 			c.drop()
 		}
 	}
-	return refresh
 }
 
 // TokenUse is what the client knows about the provider token of one Apple host.

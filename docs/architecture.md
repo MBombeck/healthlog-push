@@ -32,7 +32,6 @@ flowchart LR
     R["relay: public TLS 1.3 on 443 (redirected to 8443), bbolt store"]
     S["signer: no network, holds the APNs .p8 key"]
     S -- "provider JWT via tmpfs" --> R
-    R -- "empty refresh marker via tmpfs" --> S
   end
   D["iPhone: HealthLog app and notification service extension"]
   A["Apple Push Notification service"]

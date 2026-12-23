@@ -123,10 +123,9 @@ type Push struct {
 	Urgent bool
 }
 
-// TokenSource returns the signer's latest provider JWT and can ask the signer for a new one.
+// TokenSource returns the signer's latest provider JWT.
 type TokenSource interface {
 	Token() (jwt string, iat int64, ok bool)
-	RequestRefresh()
 }
 
 // Client sends to APNs.
@@ -208,9 +207,7 @@ func (c *Client) Send(ctx context.Context, p *Push) Result {
 	defer func() { _ = resp.Body.Close() }()
 	res := readAnswer(resp)
 	res.Latency, res.TokenIat = lat, tok.iat
-	if l.answered(cn, tok, &res, clock(c.Now)) {
-		c.Tokens.RequestRefresh()
-	}
+	l.answered(cn, tok, &res, clock(c.Now))
 	return res
 }
 

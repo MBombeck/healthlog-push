@@ -147,7 +147,7 @@ An attacker who runs code inside the relay process (for example through a parser
   (Apple's `apns-unique-id` per instance and `ref`, development builds only).
 
 They do not get the APNs key, which lives in another container with another user and no network. The signer
-parses nothing from the relay; its only input is the modification time of an empty marker file.
+takes nothing from the relay.
 
 ## Root on the host
 

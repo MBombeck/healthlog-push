@@ -96,6 +96,4 @@ func adminSocketPath() string { return env("HLP_ADMIN_SOCKET", filepath.Join(dat
 
 func jwtDir() string { return env("HLP_JWT_DIR", "/run/jwt") }
 
-func jwtRefreshDir() string { return env("HLP_JWT_REFRESH_DIR", "/run/jwt-refresh") }
-
 func metricsListen() string { return env("HLP_METRICS_LISTEN", "127.0.0.1:9464") }

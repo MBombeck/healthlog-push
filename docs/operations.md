@@ -376,9 +376,8 @@ running containers started with, also when an earlier run wrote the files and th
 1. Create a new APNs key in the Apple developer account and note its key id.
 2. Write it to `secrets/signer/apns.p8` and set `HLP_APNS_KEY_ID` (and `HLP_APNS_TEAM_ID` if it changed) in
    `.env`.
-3. Restart both containers together, so that the shared tmpfs is emptied and the signer signs with the new
-   key at once (otherwise it keeps a still-valid token from the old key for up to 30 minutes):
-   `docker compose down && docker compose up -d`.
+3. `docker compose up -d --force-recreate`. The signer replaces the token of the old key when it starts, and the
+   restarted relay sends with the new one within seconds.
 4. Run the health gate, send one push to a test device, and check that `hlp_push_total{result="accepted"}`
    rises and `relay_misconfigured` does not appear.
 5. Revoke the old key in the Apple developer account.

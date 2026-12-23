@@ -29,8 +29,7 @@ func runSigner() error {
 	if err != nil {
 		return err
 	}
-	s := &signer.Signer{Key: key, KeyID: keyID, TeamID: teamID, Dir: jwtDir(),
-		RefreshDir: jwtRefreshDir(), Now: time.Now}
+	s := &signer.Signer{Key: key, KeyID: keyID, TeamID: teamID, Dir: jwtDir(), Now: time.Now}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	logx.Event("signer.start", logx.Str(logx.KVersion, buildinfo.Version))

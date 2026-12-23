@@ -94,37 +94,3 @@ func TestFileTokensCachesAndKeepsTheLastGoodToken(t *testing.T) {
 		t.Fatal("a broken file replaced the cached token")
 	}
 }
-
-// TestFileTokensRequestRefresh: a refresh request touches the marker in the refresh directory and makes
-// the next Token call read the file again; without a refresh directory it does nothing.
-func TestFileTokensRequestRefresh(t *testing.T) {
-	dir, refresh := t.TempDir(), t.TempDir()
-	first := writeJWT(t, dir, time.Now().Add(-2*time.Minute))
-	f := &FileTokens{Dir: dir, RefreshDir: refresh}
-	if got, _, _ := f.Token(); got != first {
-		t.Fatal("first read")
-	}
-	marker := filepath.Join(refresh, "refresh")
-	old := time.Now().Add(-time.Hour)
-	f.RequestRefresh()
-	st, err := os.Stat(marker)
-	if err != nil || st.Size() != 0 {
-		t.Fatalf("marker: %v", err)
-	}
-	if err := os.Chtimes(marker, old, old); err != nil {
-		t.Fatal(err)
-	}
-	second := writeJWT(t, dir, time.Now().Add(-time.Minute))
-	f.RequestRefresh()
-	if st, _ := os.Stat(marker); !st.ModTime().After(old.Add(time.Minute)) {
-		t.Fatal("marker not touched again")
-	}
-	if got, _, _ := f.Token(); got != second {
-		t.Fatal("refresh did not force a reread")
-	}
-	n := &FileTokens{Dir: dir}
-	n.RequestRefresh() // no refresh directory: nothing is created anywhere
-	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
-		t.Fatalf("%d entries in the token directory", len(entries))
-	}
-}

@@ -5,8 +5,7 @@
 # and set HLP_APPARMOR_SIGNER=healthlog-push-signer (docs/self-hosting.md, "AppArmor").
 #
 # The signer has no network (compose: network_mode none; here: no network rule at all). It reads the APNs
-# key, writes the provider token into /run/jwt (temporary file, then rename) and only looks at the time
-# of the refresh marker in /run/jwt-refresh. It needs no capability.
+# key and writes the provider token into /run/jwt (temporary file, then rename). It needs no capability.
 abi <abi/3.0>,
 
 #include <tunables/global>
@@ -32,8 +31,6 @@ profile healthlog-push-signer flags=(attach_disconnected,mediate_deleted) {
   /run/jwt/ r,
   /run/jwt/token rw,
   /run/jwt/.token-* rw,
-  /run/jwt-refresh/ r,
-  /run/jwt-refresh/refresh r,
 
   @{PROC}/@{pid}/cgroup r,
   @{PROC}/@{pid}/mountinfo r,
