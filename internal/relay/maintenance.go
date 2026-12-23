@@ -274,8 +274,9 @@ func (r *Relay) pruneMemoryLocked(today int) {
 	}
 }
 
-// promoteLocked moves a probation instance to standard after seven days with at least one delivered push
-// and no anomaly, and raises a standard instance's device limit to 80 after 30 quiet days above 80 % use.
+// promoteLocked moves a probation instance to standard after seven days, counted anew from an unsuspend, with
+// at least one delivered push and no anomaly, and raises a standard instance's device limit to 80 after 30
+// quiet days above 80 % use.
 func (r *Relay) promoteLocked(s *instState, today int) {
 	in := s.rec
 	// A flag counts for the day it was raised and the next one: the daily run can come up to a minute after
@@ -286,8 +287,8 @@ func (r *Relay) promoteLocked(s *instState, today int) {
 	}
 	switch in.Tier {
 	case store.TierProbation:
-		if today-in.CreatedDay >= 7 && in.FirstDeliveryDay != 0 && !r.suspiciousLocked(in.ID, today) && !flagged {
-			in.Tier, in.QuietSinceDay = store.TierStandard, today
+		if today-max(in.CreatedDay, in.ReasonDay) >= 7 && in.FirstDeliveryDay != 0 && !r.suspiciousLocked(in.ID, today) && !flagged {
+			in.Tier, in.QuietSinceDay, in.ReasonDay = store.TierStandard, today, 0
 			logx.Event("instance.promoted", logx.Str(logx.KState, store.TierStandard))
 		}
 	case store.TierStandard:

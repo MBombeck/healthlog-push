@@ -223,8 +223,9 @@ stored in the instance record and travel in the export; the record is kept for 3
 A revoked instance cannot be suspended (the command is refused), so a revocation cannot be undone by a
 suspend and an unsuspend.
 
-`unsuspend <id>` returns a suspended instance to `probation` (not to its previous tier) and clears the
-reason.
+`unsuspend <id>` returns a suspended instance to `probation` (not to its previous tier) for at least seven
+days, like a new one, and clears the reason. The day of the `unsuspend` stays in the record until the
+promotion.
 
 `revoke <id> [reason]` deletes every binding of the instance and keeps its record as `revoked`, in one
 transaction, so the key cannot register again; the reason defaults to `abuse`. The record expires 365 days
@@ -479,10 +480,10 @@ table does not list, or when the table names a log line the code does not write.
 | log `store.damaged_moved_aside`, `store.imported_export` | the relay started from a damaged database and restored the registry | expected after damage; watch registrations during the recovery window |
 | log `relay.watchdog` (`reason` `lock` or `loop`), or the signer exiting after `signer.write_failed` | the relay or signer hung or could not write its token for about a minute and ended itself; the restart policy starts it again | expected to recover by itself; if it repeats, check disk, tmpfs volumes and the host's load, and report the version |
 | rising `hlp_push_total{result="apns_unavailable"}` or `{result="relay_misconfigured"}` | Apple unreachable, or a stop of the first row; the items of push requests refused as a whole for a rejected key or an open breaker count here too | `hlp_push_stopped` first; when it is 0 for every reason, the host's egress to Apple on 443 and Apple's status |
-| rising `hlp_push_total{result="apns_rejected"}` | Apple answers 4xx other than token errors: a request defect | check recent deploys; the reasons appear in the `errors` map of the `relay.summary` log line |
 | rising `hlp_apns_failures_total{cause}` | sends that got no answer: `transport` is the way to Apple, `no_provider_token` the signer | `transport`: the host's egress to Apple on 443 and Apple's status. `no_provider_token`: `docker compose ps signer` and the `signer.*` log lines |
 | rising `hlp_push_total{result="global"}` | the relay-wide limit per minute, or the pool all probation instances share, refuses items; servers send them again | `globalLimitPerMinute` in `admin stats`; one instance with many pushes: abuse runbook |
 | `hlp_receipts{kind="confirmed"}` below 0.8 of `hlp_receipts{kind="accepted"}` for hours, `delivery` `degraded` on `/healthz` | Apple took the pushes and the devices did not confirm them | Apple's status and recent releases of the app and the server; a few devices switched off do not turn it |
+| rising `hlp_push_total{result="apns_rejected"}` | Apple answers 4xx other than token errors: a request defect | check recent deploys; the reasons appear in the `errors` map of the `relay.summary` log line |
 | `increase(hlp_silent_paused_total) > 0`, log `apns.throttled` | Apple throttled more than 2 % of sends; silent pushes are off for 15 minutes | check for an instance flooding silent pushes; consider `admin pause --class silent` |
 | `increase(hlp_invalid_budget_exceeded_total) > 0` | an instance exceeded its invalid-token budget: for 24 hours no new bindings and no pushes to non-active bindings | abuse runbook, step 1 (`admin suspects`) |
 | rising `hlp_registrations_total{result="limited"}` | registrations hit the per-address or global caps | abuse runbook; consider `admin registration invite` |

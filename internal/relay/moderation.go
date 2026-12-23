@@ -9,6 +9,18 @@ import (
 	"github.com/MBombeck/healthlog-push/internal/wire"
 )
 
+// changeInstance applies f to a copy of the instance's record and takes the copy over once it is stored: a
+// command that reports an error is not in force either. Caller holds r.mu.
+func (r *Relay) changeInstance(s *instState, f func(in *store.Instance)) error {
+	next := *s.rec
+	f(&next)
+	if err := r.st.PutInstance(&next); err != nil {
+		return err
+	}
+	*s.rec = next
+	return nil
+}
+
 // Suspend sets an instance to suspended with a reason from the closed set. Bindings stay.
 func (r *Relay) Suspend(id, reason string) error {
 	if !store.Reasons[reason] {
@@ -23,17 +35,17 @@ func (r *Relay) Suspend(id, reason string) error {
 	case s.rec.Tier == store.TierRevoked:
 		return errors.New("instance is revoked; a revocation cannot be turned into a suspension")
 	}
-	next := *s.rec
-	next.Tier, next.Reason, next.ReasonDay = store.TierSuspended, reason, store.Day(r.cfg.Now())
-	if err := r.st.PutInstance(&next); err != nil {
+	today := store.Day(r.cfg.Now())
+	if err := r.changeInstance(s, func(in *store.Instance) {
+		in.Tier, in.Reason, in.ReasonDay = store.TierSuspended, reason, today
+	}); err != nil {
 		return err
 	}
-	*s.rec = next
 	logx.Event("admin.suspend", logx.Str(logx.KReason, reason))
 	return nil
 }
 
-// Unsuspend returns a suspended instance to probation.
+// Unsuspend returns a suspended instance to probation, for seven days as if it had registered today.
 func (r *Relay) Unsuspend(id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -41,12 +53,12 @@ func (r *Relay) Unsuspend(id string) error {
 	if s == nil || s.rec.Tier != store.TierSuspended {
 		return errors.New("instance not suspended")
 	}
-	next := *s.rec
-	next.Tier, next.Reason, next.ReasonDay = store.TierProbation, "", 0
-	if err := r.st.PutInstance(&next); err != nil {
+	today := store.Day(r.cfg.Now())
+	if err := r.changeInstance(s, func(in *store.Instance) {
+		in.Tier, in.Reason, in.ReasonDay = store.TierProbation, "", today
+	}); err != nil {
 		return err
 	}
-	*s.rec = next
 	logx.Event("admin.unsuspend")
 	return nil
 }
@@ -121,9 +133,11 @@ func (r *Relay) SetDeviceLimit(id string, n int) error {
 	if s == nil {
 		return errors.New("unknown instance")
 	}
-	s.rec.DeviceLimit = n
+	if err := r.changeInstance(s, func(in *store.Instance) { in.DeviceLimit = n }); err != nil {
+		return err
+	}
 	logx.Event("admin.limits", logx.Int(logx.KValue, int64(n)))
-	return r.st.PutInstance(s.rec)
+	return nil
 }
 
 // BreakerCommand opens or closes the breaker by hand.

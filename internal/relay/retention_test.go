@@ -228,3 +228,38 @@ func TestSummaryLineEveryTick(t *testing.T) {
 		t.Fatalf("%d lines in 10 ticks:\n%s", got, h.logs)
 	}
 }
+
+// TestUnsuspendedStartsProbationAnew: an instance that was suspended serves its seven days again, however long
+// ago it registered.
+func TestUnsuspendedStartsProbationAnew(t *testing.T) {
+	h := newHarness(t)
+	i := h.register()
+	i.activate(newDevice(0xb5))
+	tier := func() string {
+		in, err := h.r.Instance(i.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return in.Tier
+	}
+	h.dailyAfter(8)
+	if tier() != store.TierStandard {
+		t.Fatalf("tier %s after 8 days", tier())
+	}
+	if err := h.r.Suspend(i.id, "spam"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.r.Unsuspend(i.id); err != nil {
+		t.Fatal(err)
+	}
+	for _, days := range []int{0, 1, 5} {
+		h.dailyAfter(days)
+		if tier() != store.TierProbation {
+			t.Fatalf("promoted within a week of the suspension (%d more days)", days)
+		}
+	}
+	h.dailyAfter(1)
+	if tier() != store.TierStandard {
+		t.Fatal("not promoted after a week")
+	}
+}

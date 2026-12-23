@@ -27,7 +27,7 @@ func (r *Relay) moveRetentionLocked(today int) (steady bool) {
 		logx.Alert("relay.clock_jumped", logx.Int(logx.KValue, int64(moved)))
 	}
 	c.DailyDay = today
-	r.persist(r.saveControl())
+	r.persist(r.st.PutControl(c)) // the day moves on in memory even when the store refuses it
 	return steady
 }
 
