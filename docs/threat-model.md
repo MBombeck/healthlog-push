@@ -97,7 +97,8 @@ dose is recorded (an accepted limit, see "Known limitations"). With the Live Act
 update says more, by design (see "Live Activity start and update"). The relay keeps times only as day or week numbers in its store,
 keeps no class per instance at rest, writes logs and metrics without instance ids, and coarsens the summary
 log line to hourly while fewer than 20 instances are active. A few of its metrics are current at every
-scrape: requests by status class, requests to Apple without their kind, Apple's refusals and the latency.
+scrape: requests by status class, requests to Apple without their kind, Apple's refusals, the latency and the
+gauges of the relay's own health.
 So the operator's monitoring holds the time of each push, though never its class, kind, instance or device:
 with very few active instances these counts still reflect their traffic in aggregate, and with a single one
 they are that instance's. Every other metric, every count by class or kind and the figures about who is

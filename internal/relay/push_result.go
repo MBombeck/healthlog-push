@@ -28,6 +28,9 @@ func (r *Relay) complete(instID, m string, it *wire.Item, ik string, ent *idemEn
 		p.b = nil
 	}
 	out, keep := r.applyLocked(p, res, now)
+	if res.Outcome != apns.Accepted {
+		r.noteStopsLocked(now, false)
+	}
 	if refundable(res.Outcome) {
 		ch.undo()
 		if ch.alerts != nil {

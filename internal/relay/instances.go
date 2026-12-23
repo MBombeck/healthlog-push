@@ -225,7 +225,8 @@ func (r *Relay) handleStatus(w http.ResponseWriter, req *http.Request) {
 	r.reply(w, req, http.StatusOK, resp)
 }
 
-// serviceStateLocked is the coarse state an instance sees.
+// serviceStateLocked is the coarse state an instance sees. Every stop of all pushes shows in it (stops.go), except
+// a full nonce store: that one refuses the request for the state as well.
 func (r *Relay) serviceStateLocked(t time.Time) string {
 	paused, _ := r.paused("all", "all", t)
 	switch {
@@ -233,7 +234,7 @@ func (r *Relay) serviceStateLocked(t time.Time) string {
 		return "misconfigured"
 	case paused:
 		return "maintenance"
-	case r.breaker.State(t) != BreakerClosed || !r.dbWritable:
+	case r.breaker.State(t) != BreakerClosed || !r.dbWritable || r.noProviderToken() || r.tokenRefusedLocked():
 		return "degraded"
 	}
 	return "ok"

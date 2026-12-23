@@ -183,8 +183,9 @@ request, never logged or exported.
 
 The relay host also exposes metrics to the operator's monitoring. They are counts without any server,
 device or person in them. A few of them are current: the requests the relay answered, the notifications it
-passed to Apple (all kinds together), Apple's refusals and how long Apple took to answer. So the operator's
-monitoring shows at what time a notification passed through the relay and how long Apple took to accept it.
+passed to Apple (all kinds together), Apple's refusals, how long Apple took to answer and whether the relay
+itself is working. So the operator's monitoring shows at what time a notification passed through the relay and
+how long Apple took to accept it.
 It does not show which server sent it, which device it went to, what kind of notification it was or what it
 said. While only very few servers use the relay, these current counts still reflect their traffic in
 aggregate: with a single active server, they are that server's. Every other figure, among them every count

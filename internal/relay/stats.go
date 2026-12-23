@@ -23,6 +23,7 @@ type Stats struct {
 	Recovery          string         `json:"recoveryUntil,omitempty"`
 	GlobalLimit       int64          `json:"globalLimitPerMinute"`
 	APNsMisconfigured bool           `json:"apnsMisconfigured"`
+	Stopped           []string       `json:"stopped"` // why pushes are refused or held now (stops.go)
 }
 
 // Stats returns the overview.
@@ -32,7 +33,7 @@ func (r *Relay) Stats() Stats {
 	now := r.cfg.Now()
 	s := Stats{Instances: map[string]int{}, Bindings: map[string]int{}, Queue: r.q.Len(), Breaker: r.breaker.State(now),
 		DBWritable: r.dbWritable, Registration: r.control.Registration, Pauses: r.control.Pauses, Notice: r.currentNotice(now),
-		GlobalLimit: r.globalLimit(), APNsMisconfigured: r.misconfiguredLocked()}
+		GlobalLimit: r.globalLimit(), APNsMisconfigured: r.misconfiguredLocked(), Stopped: r.stopsLocked(now)}
 	for _, in := range r.instances {
 		s.Instances[in.rec.Tier]++
 	}

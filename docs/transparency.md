@@ -48,9 +48,10 @@ scrape.
 `/metrics` listens on `127.0.0.1:9464` on the relay host and is never reachable from the internet. The last
 column of the table says how current each metric is, and a test fails if it disagrees with the code:
 
-- **live**: the value at the moment of the scrape. Only seven metrics are live: HTTP responses by status
-  class, requests to Apple all kinds together, Apple's refusals by reason, the delivery latency, and the three
-  gauges that say whether the relay itself is healthy (breaker, provider token, store). The operator's
+- **live**: the value at the moment of the scrape. Only eight metrics are live: HTTP responses by status
+  class, requests to Apple all kinds together, Apple's refusals by reason, the delivery latency, and the four
+  gauges that say whether the relay itself is healthy (breaker, provider token, store, and whether anything
+  stops the pushes of everybody). The operator's
   monitoring therefore shows when a request reached the relay, when a push went to Apple and how long Apple
   took, so a delivery problem is visible within a minute. It never shows for which instance or device, and
   it does not show the class or kind of that push. While only very few instances use the relay this is still
@@ -102,6 +103,7 @@ The operator's monitoring keeps the scraped values for **6 months**, then delete
 | `hlp_breaker_open` | 1 while the token-failure breaker is open or half-open | none | an alarm | live |
 | `hlp_apns_misconfigured` | 1 while Apple rejects the relay's provider token | none | an alarm | live |
 | `hlp_db_writable` | 1 while the store accepts writes | none | an alarm | live |
+| `hlp_push_stopped` | 1 while the relay refuses or holds the pushes of every instance | `reason` (maintenance, key_rejected, breaker_open, no_provider_token, provider_token_refused, nonce_store_full; for a part of the pushes only: maintenance_part, silent_throttled) | an alarm, and how long it lasted | live |
 | `hlp_wallet_requests_total` | Wallet signatures (per request) and pass pushes (per item), only when Wallet is on | `op` (sign, notify), `result` (ok, invalid, rate, quota, global, blocked, maintenance, unavailable, storage, unknown_instance, accepted, unregistered, rejected, token_quota) | whether Wallet works and how often it is refused | every 5 min |
 | `hlp_wallet_cert_days_left` | days the Pass Type ID certificate is still valid; -1 while the wallet process does not answer; absent while Wallet is off | none | an alarm a month before the certificate expires | every 5 min |
 | `hlp_instances` | instances | `tier` (probation, standard, suspended, revoked, other: every tier with fewer than three instances, so that no value names the tier of a single instance) | growth and the tiers, as in `admin stats` | every 5 min |
@@ -125,7 +127,7 @@ The questions the metrics answer, as Prometheus queries over a day (`[1d]`) or a
 | How often does Apple refuse? | `sum(rate(hlp_apns_rejections_total[1d])) / sum(rate(hlp_apns_requests_total[1d]))` |
 | How often is a connection to Apple reused? | `sum(rate(hlp_apns_connections_total{connection="reused"}[7d])) / sum(rate(hlp_apns_connections_total[7d]))` |
 | Is the relay refusing work for capacity? | `rate(hlp_queue_dropped_total[1d])`, `hlp_queue_depth`, `rate(hlp_connections_rejected_total[1d])` |
-| Is something wrong right now? | `hlp_breaker_open`, `hlp_apns_misconfigured`, `hlp_db_writable` |
+| Is something wrong right now? | `hlp_push_stopped`, `hlp_breaker_open`, `hlp_apns_misconfigured`, `hlp_db_writable` |
 
 The latency buckets are coarse on purpose, so a percentile is the upper bound of the bucket it falls in,
 not an exact time. The same figures are published as day aggregates at `/stats`, only while three or

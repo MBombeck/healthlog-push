@@ -46,7 +46,7 @@ var registrationRejections = []string{"no_invite", "bad_signature", "rate_limite
 var latencyBounds = []float64{0.05, 0.1, 0.15, 0.25, 0.5, 1, 2.5, 5, 10}
 
 // liveMetrics are the only metrics current at every scrape: HTTP responses by status class, requests to
-// Apple without any split by kind, Apple's refusals by reason, the delivery latency, and the three gauges
+// Apple without any split by kind, Apple's refusals by reason, the delivery latency, and the four gauges
 // that say whether the relay itself is healthy. With very few instances these still trace their traffic in
 // time, in aggregate and without its kind. Every other metric, every split by push class or kind among them,
 // is served from the copy the scrape takes every heldRefresh, and a metric added later is held unless it is
@@ -59,6 +59,7 @@ var liveMetrics = []string{
 	"hlp_breaker_open",
 	"hlp_apns_misconfigured",
 	"hlp_db_writable",
+	"hlp_push_stopped",
 }
 
 // LiveMetrics returns the names of the live metrics, for the test that holds docs/transparency.md to the
@@ -191,6 +192,7 @@ func (r *Relay) describeOperational() {
 		m.Add("hlp_rate_limited_total", 0, "surface", s)
 	}
 	m.Set("hlp_queue_depth", 0)
+	r.describeStops()
 	r.describeAlertSeries()
 }
 

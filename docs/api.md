@@ -193,7 +193,8 @@ HL-Relay-Signature: <86 base64url>
 ### GET /v1/status
 
 The instance's view of the relay: service state (`ok`, `degraded`, `maintenance`, `misconfigured`), tier,
-limits, device counts, the current notice, relay time and registration mode.
+limits, device counts, the current notice, relay time and registration mode. `degraded` also says that
+the relay has no provider token it can send with ([protocol.md](../spec/protocol.md), "Status").
 
 ```http
 GET /v1/status HTTP/1.1

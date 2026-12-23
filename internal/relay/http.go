@@ -284,6 +284,10 @@ func (r *Relay) admitRequestLocked(s *instState, ts int64, nonce string, now tim
 	}
 	if !r.rememberNonceLocked(s, nonce, now) {
 		r.Metrics.Inc("hlp_nonce_store_refused_total")
+		if len(r.nonces) >= nonceTotalMax { // and not only the share of this instance
+			r.nonceStoreFull = true
+			r.noteStopsLocked(now, false)
+		}
 		return http.StatusServiceUnavailable, &errBody{Error: "overloaded", RetryAfter: jitter(5 * time.Second)}
 	}
 	return 0, nil

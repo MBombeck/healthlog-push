@@ -1283,6 +1283,9 @@ components:
       required: [state, tier, limits, devices, notice, relayTime, registration, wallet]
       properties:
         state:
+          description: >-
+            `misconfigured`: Apple rejected the relay's key. `maintenance`: every push is paused. `degraded`: the
+            breaker is not closed, the store is not writable, or the relay has no provider token that Apple takes.
           type: string
           enum: [ok, degraded, maintenance, misconfigured]
         tier: { $ref: "#/components/schemas/Tier" }

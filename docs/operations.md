@@ -102,13 +102,15 @@ docker compose exec relay /healthlog-push admin stats
     "pauses": null,
     "notice": null,
     "globalLimitPerMinute": 600,
-    "apnsMisconfigured": false
+    "apnsMisconfigured": false,
+    "stopped": []
   },
   "usage": { "...": "see Usage statistics" }
 }
 ```
 
-`recoveryUntil` appears while a recovery window is open.
+`recoveryUntil` appears while a recovery window is open. `stopped` lists what stops the pushes of every
+instance now, with the reasons of `hlp_push_stopped` ([Alerts worth acting on](#alerts-worth-acting-on)).
 
 ### instance
 
@@ -442,9 +444,9 @@ The ACME account key decides which account obtains the certificate. If your CAA 
 
 ## Alerts worth acting on
 
-Seven metrics are current at every scrape: `hlp_requests_total`, `hlp_apns_requests_total`,
+Eight metrics are current at every scrape: `hlp_requests_total`, `hlp_apns_requests_total`,
 `hlp_apns_rejections_total`, the latency histogram `hlp_delivery_latency_seconds`, and the gauges
-`hlp_breaker_open`, `hlp_apns_misconfigured` and `hlp_db_writable`. A push sent a moment ago shows in them
+`hlp_push_stopped`, `hlp_breaker_open`, `hlp_apns_misconfigured` and `hlp_db_writable`. A push sent a moment ago shows in them
 at once. Every other metric, every split by class or kind (`hlp_push_total`, `hlp_apns_sends_total`,
 `hlp_liveactivity_priority_total`, ...) and the figures about who is registered (`hlp_instances`,
 `hlp_bindings`, `hlp_usage_*`) among them, comes from a copy taken every five minutes; `admin stats` answers
@@ -457,7 +459,8 @@ the table below watches exists from the first scrape, at zero until its first ev
 fresh relay does not have.
 
 The log lines the table names carry `"level":"alert"` and go to standard error, except `store.imported_export`,
-which reports the recovery that follows `store.damaged_moved_aside`; every other line goes to standard output
+which reports the recovery that follows `store.damaged_moved_aside`, and `relay.push_stopped` for a stop that
+the operator ordered or that has an alert line of its own; every other line goes to standard output
 and has no `level`. A log pipeline can therefore alert on that one key (in Loki, for example
 `| json | level="alert"`) and keep working when a release adds an alert. With the journald log driver ([self-hosting.md](self-hosting.md#logs)) these lines get the
 journal priority `err`, so `journalctl -p err` lists them. A test fails when the code writes an alert line the
@@ -465,6 +468,7 @@ table does not list, or when the table names a log line the code does not write.
 
 | Signal | Means | Act |
 |---|---|---|
+| `hlp_push_stopped{reason}` at 1, log `relay.push_stopped` | the relay refuses or holds the pushes of every instance, and `reason` says why: `maintenance` (a pause of everything), `key_rejected`, `breaker_open`, `no_provider_token` (the signer has written no token younger than 55 minutes), `provider_token_refused` (Apple refuses the only token there is: as expired, as invalid, or as an update sent too soon after the last one), `nonce_store_full`. Two reasons concern a part of the pushes: `maintenance_part` (a pause of one class or of the probation tier) and `silent_throttled` (silent pushes, for 15 minutes). The start shows at once or within a minute, the end within a minute, as `relay.push_resumed` with the seconds in `value` | the rows on the key, the breaker, the nonce store and Apple's throttling below. `no_provider_token`: `docker compose ps signer` and the `signer.*` log lines. `provider_token_refused` ends with the next token, after at most 30 minutes, or turns into `key_rejected`; if it comes back, compare `date -u` with the real time and look for a second sender with the same key |
 | `hlp_wallet_cert_days_left` below 30 | the Pass Type ID certificate expires within a month (at fewer than 7 days Wallet stops signing) | renew it ([key-ceremony.md](key-ceremony.md#wallet-pass-certificate)) |
 | `hlp_wallet_cert_days_left` at -1, log `wallet.unreachable` | the wallet process does not answer; the relay logs it once per outage | `docker compose ps wallet` and the `wallet.*` log lines |
 | `/healthz` `status` `down` for more than a few minutes | no fresh provider token, or Apple rejected the key | check `docker compose ps signer` and the `signer.*` log lines; check key id, team id, topic and whether the key was revoked |

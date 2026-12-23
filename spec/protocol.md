@@ -1200,7 +1200,7 @@ Instance-authenticated, empty body. `200`:
 
 | Field | Meaning |
 |---|---|
-| `state` | `misconfigured` (provider token rejected), `maintenance` (a pause of all classes for all tiers), `degraded` (breaker open or half-open, or store not writable), `ok` |
+| `state` | `misconfigured` (provider token rejected), `maintenance` (a pause of all classes for all tiers), `degraded` (breaker open or half-open, store not writable, no usable provider token, or Apple refuses the only one there is, see "Provider token"), `ok` |
 | `tier` | the instance's tier |
 | `limits` | the instance's tier limits, with its own device limit |
 | `devices` | the instance's active and provisional bindings and its device limit; `active` includes `soft_invalid` bindings |

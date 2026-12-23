@@ -155,14 +155,15 @@ func TestHeldMetricsRefreshEveryFiveMinutes(t *testing.T) {
 // one of them never looks at no data.
 func TestLiveMetricsAreTheNarrowSet(t *testing.T) {
 	want := []string{"hlp_apns_misconfigured", "hlp_apns_rejections_total", "hlp_apns_requests_total", "hlp_breaker_open",
-		"hlp_db_writable", "hlp_delivery_latency_seconds", "hlp_requests_total"}
+		"hlp_db_writable", "hlp_delivery_latency_seconds", "hlp_push_stopped", "hlp_requests_total"}
 	h := newHarness(t)
 	if got := h.r.Metrics.LiveNames(); !slices.Equal(got, want) {
 		t.Fatalf("live metrics %v, want %v", got, want)
 	}
 	rec := httptest.NewRecorder()
 	h.r.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", http.NoBody))
-	for _, line := range []string{"hlp_apns_misconfigured 0", "hlp_breaker_open 0", "hlp_db_writable 1", "hlp_apns_requests_total 0"} {
+	for _, line := range []string{"hlp_apns_misconfigured 0", "hlp_breaker_open 0", "hlp_db_writable 1", "hlp_apns_requests_total 0",
+		`hlp_push_stopped{reason="key_rejected"} 0`} {
 		if !strings.Contains(rec.Body.String(), "\n"+line+"\n") {
 			t.Errorf("missing %q on a healthy relay:\n%s", line, rec.Body.String())
 		}

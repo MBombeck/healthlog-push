@@ -6,6 +6,21 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- `hlp_push_stopped{reason}` is 1 while the relay refuses or holds the pushes of every instance: a pause, a
+  rejected key, an open breaker, no usable provider token, a provider token Apple refuses with no other to go
+  on with, or a full nonce store; also for a pause of one class or tier and while silent pushes are off.
+  `relay.push_stopped` and `relay.push_resumed` log the start and the end with the reason and the length, as an
+  alert where no other alert line says so, and `admin stats` lists the reasons under `stopped`. The hosted relay
+  had stopped 19 times for 20 minutes in 30 days without a trace but a few 5xx. The gauge is current at every
+  scrape, the eighth metric that is; the privacy notice (version 1.5) says so.
+
+### Changed
+
+- `GET /v1/status` answers `"state":"degraded"` while the relay has no usable provider token or Apple refuses the
+  only one. It said `ok` although no push could go out. The value is not new.
+
 ### Fixed
 
 - The store of used nonces no longer fills up for good. A nonce was forgotten only when its own instance sent
