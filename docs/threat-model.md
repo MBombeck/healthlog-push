@@ -274,6 +274,11 @@ limit only. The time of a pass push can reveal that a card changed, never what c
   against the endpoint limit before a byte is read; an instance request is checked for a known instance and a
   valid time stamp from the headers before its body is read; all bodies in flight together are capped at
   32 MiB (`503 overloaded` above that), and the Go heap is kept below the container limit.
+- The body budget is counted by the declared length, before the relay knows who asks, and a body may take ten
+  seconds to arrive. So that a few origins cannot hold it, an IPv4 address or IPv6 /64 gets at most 1 MiB of it
+  and an IPv6 /48 at most 2 MiB; over that only their own requests are refused. The 1 MiB is one full
+  batch on each of the 8 connections the address may have, or some hundred requests of the usual size at a time;
+  several full batches at once on one connection use it up sooner.
 - Failed signatures are never a reason to refuse a valid request: the per-instance budget for them only
   limits how often failures are counted in the metrics, so knowing an instance id does not allow locking that
   instance out.
@@ -410,8 +415,14 @@ app does not depend on the relay for anything else. Protections against a self-i
   10 per hour).
 - **Suspended and revoked instance records expire 365 days after their reason day**; after that the same key
   could register again as a new instance in probation.
-- **The connection limiter keeps the IPv4 address or IPv6 /64 of open connections in memory** while they are
-  open. Nothing writes it to disk or logs.
+- **The connection limiter and the body budget keep the IPv4 address or IPv6 /64 and /48 of open connections and
+  requests in memory** while they are open. Nothing writes it to disk or logs.
+- **Many origins together can still fill the connections or the body budget.** The shares raise what that takes to
+  a few dozen IPv4 addresses or one larger IPv6 allocation; they do not rule it out. Meanwhile requests get `503
+  overloaded` or no connection, servers try again, and it ends seconds after the flood does. Nothing stored is
+  lost. The lever then is the cloud firewall in front of the host.
+- **Neighbours share a limit.** Everybody behind one IPv4 address shares its share, and so do all customers of a
+  hoster whose servers lie in the same IPv6 /48. When one of them uses it up, the others are refused with it.
 - **`/privacy`, `/terms`, `/.well-known/security.txt` and `/` are not signed.** The authoritative texts are
   also in this repository.
 - **The admin socket trusts the host.** Anyone who can run `docker compose exec` on the host is an operator.

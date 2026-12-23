@@ -19,7 +19,7 @@ type laConsentResp struct {
 
 // handleLAConsent implements POST /v1/bindings/liveactivity.
 func (r *Relay) handleLAConsent(w http.ResponseWriter, req *http.Request) {
-	s, body, ok := r.auth(w, req, maxOtherBody)
+	s, body, ok := r.auth(w, req)
 	if !ok {
 		return
 	}
@@ -62,7 +62,7 @@ func (r *Relay) handleLAConsent(w http.ResponseWriter, req *http.Request) {
 // handleLAConsentRemove implements DELETE /v1/bindings/liveactivity: the instance drops the consent (the
 // person switched it off in the app). It answers 204 whatever the token, like DELETE /v1/bindings.
 func (r *Relay) handleLAConsentRemove(w http.ResponseWriter, req *http.Request) {
-	s, body, ok := r.auth(w, req, maxOtherBody)
+	s, body, ok := r.auth(w, req)
 	if !ok {
 		return
 	}
@@ -87,7 +87,7 @@ func (r *Relay) handleLAConsentRemove(w http.ResponseWriter, req *http.Request) 
 // handleLAWithdrawSelf implements DELETE /v1/bindings/self/liveactivity: the device withdraws the consent
 // without its instance. Like the opt-out, the signature is checked first and outside the lock.
 func (r *Relay) handleLAWithdrawSelf(w http.ResponseWriter, req *http.Request) {
-	body, ok := readBody(w, req, maxOtherBody)
+	body, ok := readBody(w, req)
 	if !ok {
 		r.appFail(w, req, http.StatusRequestEntityTooLarge, errBody{Error: "too_large"})
 		return

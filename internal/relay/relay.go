@@ -72,7 +72,7 @@ type Relay struct {
 	bindings      map[string]*store.Binding
 	byInst        map[string]map[string]struct{} // instance id to the MACs of its bindings
 	dirtyInst     map[string]bool                // instances whose record changed since the last flush
-	bodyBytes     atomic.Int64                   // request body bytes currently reserved
+	bodies        limits.Shares                  // request body bytes currently reserved; has its own lock
 	dirty         map[string]bool
 	devs          map[string]*devQuota
 	idem          map[string]*idemEntry
@@ -165,6 +165,7 @@ func New(cfg Config, st *store.Store, sender Sender) (*Relay, error) {
 		challengeDay: map[string]int{}, breaker: NewBreaker(), regs: limits.NewRegistrations(cfg.Registrations, now),
 		appDirect: limits.NewBucket(100, 20, now), halfUntil: now.Truncate(fullDay).Add(fullDay), dbWritable: true,
 		lastDay: store.Day(now), summary: newSummary(now), global: map[store.GlobalKey]int64{},
+		bodies: limits.Shares{Total: maxBufferedBodies, PerPrefix: maxBodiesPerAddr, PerWide: maxBodiesPerWide},
 		pools: pools{probationMin: limits.Window{Size: time.Minute}, standardMin: limits.Window{Size: time.Minute},
 			minuteAll: limits.Window{Size: time.Minute}},
 		apnsState: apnsState{provider: map[string]providerFault{}},

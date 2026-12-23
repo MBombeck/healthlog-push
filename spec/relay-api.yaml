@@ -24,9 +24,9 @@ info:
     `400 nonce_required` (signed with nonce `-`). Only `GET /healthz` and `GET /version` may omit it. An
     unknown path, a known path with another method, and a non-canonical path (one that `path.Clean` would
     change, such as `/v1//push` or `/v1/push/`) answer a signed `404 not_found`; the relay never redirects. `POST` and `DELETE` requests must declare `Content-Length`
-    (`411 length_required`); a declared length above 128 KiB is refused with `413 too_large` before the
-    body is read, and when the bodies in flight would exceed 32 MiB in total the answer is
-    `503 overloaded`. Response bodies are at most 65536 bytes (a longer one would be replaced by
+    (`411 length_required`); a declared length above the limit of the endpoint is refused with
+    `413 too_large` before the body is read, and when the bodies in flight would exceed 32 MiB in total, 1 MiB
+    from one IPv4 address or IPv6 /64 or 2 MiB from one IPv6 /48, the answer is `503 overloaded`. Response bodies are at most 65536 bytes (a longer one would be replaced by
     `500 internal`); clients refuse more than 262144.
 
     Keys and signatures are unpadded base64url. Tokens are hex. Token tags are 32 lowercase hex

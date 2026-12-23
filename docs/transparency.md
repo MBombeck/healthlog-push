@@ -98,6 +98,7 @@ The operator's monitoring keeps the scraped values for **6 months**, then delete
 | `hlp_requests_total` | HTTP responses | `status` (2xx, 4xx, 5xx) | error rates | live |
 | `hlp_refusals_total` | requests refused as a whole | `code` (the `error` of the answer, from the fixed lists in [protocol.md](../spec/protocol.md) and [wallet.md](../spec/wallet.md); the errors that tell a server it is suspended, revoked or blocked for Wallet count together as blocked) | why requests are refused: a server with a wrong clock, one that is too old, a scanner, or the relay itself | every 5 min |
 | `hlp_body_budget_refused_total` | requests refused because the budget for request bodies in flight was full | none | flood detection | every 5 min |
+| `hlp_body_share_refused_total` | requests refused because one origin had more request bodies in flight than its share of that budget; not whose | none | telling one busy or hostile origin from a flood that affects everybody | every 5 min |
 | `hlp_nonce_store_refused_total` | signed requests refused because the store of the last ten minutes' nonces was full | none | flood detection | every 5 min |
 | `hlp_nonce_store_fill_ratio` | how full the store of the last ten minutes' nonces is, over all instances: 1 is the most it holds | none | flood detection before anybody is refused | every 5 min |
 | `hlp_connections_rejected_total` | connections refused at the connection caps | none | flood detection | every 5 min |

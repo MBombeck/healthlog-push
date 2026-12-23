@@ -67,7 +67,7 @@ func (r *Relay) startChallenge(s *instState, m string, b *wire.Bind, kh []byte, 
 
 // handleChallenge implements POST /v1/bindings/challenge, called by the app with its binding key.
 func (r *Relay) handleChallenge(w http.ResponseWriter, req *http.Request) {
-	body, ok := readBody(w, req, maxOtherBody)
+	body, ok := readBody(w, req)
 	if !ok {
 		r.appFail(w, req, http.StatusRequestEntityTooLarge, errBody{Error: "too_large"})
 		return

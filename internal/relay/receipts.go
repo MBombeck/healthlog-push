@@ -19,7 +19,7 @@ const minReporters = 3
 // accepted more than six hours ago were confirmed by a device envelope receipt. Counts only, once per hour,
 // summed across instances in memory; the result feeds the coarse "delivery" health signal.
 func (r *Relay) handleReceipts(w http.ResponseWriter, req *http.Request) {
-	s, body, ok := r.auth(w, req, maxOtherBody)
+	s, body, ok := r.auth(w, req)
 	if !ok {
 		return
 	}

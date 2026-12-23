@@ -16,7 +16,7 @@ type bindResp struct {
 
 // handleBind implements POST /v1/bindings (spec/protocol.md, "Device binding").
 func (r *Relay) handleBind(w http.ResponseWriter, req *http.Request) {
-	s, body, ok := r.auth(w, req, maxOtherBody)
+	s, body, ok := r.auth(w, req)
 	if !ok {
 		return
 	}
@@ -204,7 +204,7 @@ func (r *Relay) admitNewBinding(s *instState, cur *store.Binding, now time.Time)
 // handleUnbindByInstance implements DELETE /v1/bindings. It answers 204 whether or not the token was bound
 // to this instance, so it cannot be used to learn anything.
 func (r *Relay) handleUnbindByInstance(w http.ResponseWriter, req *http.Request) {
-	s, body, ok := r.auth(w, req, maxOtherBody)
+	s, body, ok := r.auth(w, req)
 	if !ok {
 		return
 	}
@@ -234,7 +234,7 @@ func (r *Relay) handleUnbindByInstance(w http.ResponseWriter, req *http.Request)
 // handleUnbindSelf implements DELETE /v1/bindings/self: the device leaves an instance without the
 // instance's cooperation. The pair stays blocked for 12 months.
 func (r *Relay) handleUnbindSelf(w http.ResponseWriter, req *http.Request) {
-	body, ok := readBody(w, req, maxOtherBody)
+	body, ok := readBody(w, req)
 	if !ok {
 		r.appFail(w, req, http.StatusRequestEntityTooLarge, errBody{Error: "too_large"})
 		return

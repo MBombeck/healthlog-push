@@ -484,7 +484,8 @@ table does not list, or when the table names a log line the code does not write.
 | `increase(hlp_invalid_budget_exceeded_total) > 0` | an instance exceeded its invalid-token budget: for 24 hours no new bindings and no pushes to non-active bindings | abuse runbook, step 1 (`admin suspects`) |
 | rising `hlp_registrations_total{result="limited"}` | registrations hit the per-address or global caps | abuse runbook; consider `admin registration invite` |
 | rising `hlp_auth_failures_total{reason="bad_signature"}` | requests with wrong signatures (counted at most at the rate of the per-instance `badSignatureBurst` bucket; nobody is refused because of it) | usually a misconfigured instance; sustained growth may be probing |
-| rising `hlp_body_budget_refused_total` | the 32 MiB budget for request bodies in flight was full; requests got `503 overloaded` | a body flood; check `hlp_connections_rejected_total` and the cloud firewall |
+| rising `hlp_body_budget_refused_total` | the 32 MiB budget for request bodies in flight was full; requests of everybody got `503 overloaded` | a body flood from many origins, since one holds at most 1 MiB (IPv4 address, IPv6 /64) or 2 MiB (IPv6 /48); check `hlp_connections_rejected_total`, block the addresses with the most connections in the cloud firewall |
+| rising `hlp_body_share_refused_total` | one origin had more request bodies in flight than its share; its requests over the share got `503 overloaded`, everybody else is served | informational: the share works. If it stays for hours, an address with many servers behind it is too small for them, or somebody is trying |
 | `hlp_nonce_store_fill_ratio` above 0.5, rising `hlp_nonce_store_refused_total` | the store of the last ten minutes' nonces fills up; when it is full (2000 of one instance or 200,000 of all) signed requests get `503 overloaded`, at 200,000 those of everybody | it empties by itself within ten minutes; if it stays, many instances send at their request limit at once: abuse runbook, consider `admin registration invite` |
 | rising `hlp_queue_dropped_total` or `hlp_push_total{result="queue_full"}` | the send queue refuses work | capacity or a slow Apple connection |
 | rising `hlp_connections_rejected_total` | connection caps reached | connection flood; the cloud firewall is the next lever |
@@ -522,6 +523,7 @@ Three more conditions can refuse pushes of every instance while all of these are
 come from the copy taken every five minutes, when pushes fail and no reason shows:
 
 - `hlp_body_budget_refused_total`: too many request bodies at the same time, `503 overloaded`.
+  `hlp_body_share_refused_total` is not one of these: it counts one origin over its share.
 - `hlp_push_total{result="queue_full"}`: the send queue is full, for everybody or for one instance.
 - `hlp_refusals_total{code="stale_timestamp"}`: the relay's own clock is wrong.
 

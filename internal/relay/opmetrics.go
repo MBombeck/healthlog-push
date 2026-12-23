@@ -233,8 +233,8 @@ func (r *Relay) describeAlertSeries() {
 		m.Add("hlp_challenges_total", 0, "result", string(o))
 	}
 	m.Add("hlp_auth_failures_total", 0, "reason", "bad_signature")
-	for _, name := range []string{"hlp_invalid_budget_exceeded_total", "hlp_body_budget_refused_total", "hlp_nonce_store_refused_total",
-		"hlp_queue_dropped_total", "hlp_silent_paused_total", "hlp_connections_rejected_total"} {
+	for _, name := range []string{"hlp_invalid_budget_exceeded_total", "hlp_body_budget_refused_total", "hlp_body_share_refused_total",
+		"hlp_nonce_store_refused_total", "hlp_queue_dropped_total", "hlp_silent_paused_total", "hlp_connections_rejected_total"} {
 		m.Add(name, 0)
 	}
 	m.Set("hlp_http_errors_total", 0)

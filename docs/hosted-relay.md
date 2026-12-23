@@ -69,7 +69,7 @@ day), never from the unsigned header. Request-rate and binding-quota refusals in
 | Registrations | 3 per day per IPv4 address or IPv6 /64, 10 per IPv6 /48, 30 per hour and 200 per day globally (ten times the global caps during a recovery window) |
 | Failed app calls | token bucket of 100, refills 20 per second, shared by all callers; only failed attempts are charged |
 | Connections | 2,000 in total, 8 per IPv4 address or IPv6 /64, 64 per IPv6 /48, 16 HTTP/2 streams per connection |
-| Request bodies | `Content-Length` required on `POST` and `DELETE` (`411 length_required`); push batch at most 50 items and 128 KiB, other bodies 4 KiB; 32 MiB in flight in total (`503 overloaded`) |
+| Request bodies | `Content-Length` required on `POST` and `DELETE` (`411 length_required`); push batch at most 50 items and 128 KiB, other bodies 4 KiB; 32 MiB in flight in total, 1 MiB per IPv4 address or IPv6 /64, 2 MiB per IPv6 /48 (`503 overloaded`) |
 | Response bodies | at most 64 KiB; clients refuse more than 256 KiB |
 | Send queue | 4,096 jobs, 256 per instance; an empty queue always admits, otherwise a job is refused when the estimated wait exceeds 2 s |
 | Signed time window | plus or minus 300 s |

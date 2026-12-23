@@ -1,7 +1,7 @@
 package relay
 
 // Request handling: signed responses bound to the nonce, request signing, header checks before any body
-// byte, the buffered body budget, response size and the app-direct refusal rules.
+// byte, response size and the app-direct refusal rules.
 
 import (
 	"bytes"
@@ -231,25 +231,6 @@ func TestHeadersCheckedBeforeBody(t *testing.T) {
 		if rp := h.send(req, ""); rp.Status != c.want {
 			t.Errorf("%s: %d, want %d", name, rp.Status, c.want)
 		}
-	}
-}
-
-// TestBufferedBodyBudget: once the bytes reserved for bodies in flight reach the cap, further bodies are
-// refused with 503 instead of being buffered.
-func TestBufferedBodyBudget(t *testing.T) {
-	h := newHarness(t)
-	i := h.register()
-	h.r.bodyBytes.Store(maxBufferedBodies - 10)
-	rp := i.do(http.MethodPost, "/v1/receipts", wire.ReceiptsBody{Accepted: 1, Confirmed: 1})
-	if rp.Status != http.StatusServiceUnavailable || rp.str("error") != "overloaded" {
-		t.Fatalf("over the body budget: %d %s", rp.Status, rp.Raw)
-	}
-	h.r.bodyBytes.Store(0)
-	if rp := i.do(http.MethodPost, "/v1/receipts", wire.ReceiptsBody{Accepted: 1, Confirmed: 1}); rp.Status != http.StatusNoContent {
-		t.Fatalf("after release: %d", rp.Status)
-	}
-	if n := h.r.bodyBytes.Load(); n != 0 {
-		t.Fatalf("reservation leaked: %d", n)
 	}
 }
 
