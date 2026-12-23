@@ -18,6 +18,9 @@ All notable changes to this project are documented in this file. The format foll
 - `hlp_refusals_total{code}` counts the requests refused as a whole by the `error` of the answer. Until now they
   were one number per status class, so a server with a wrong clock could not be told from a scanner. The errors
   that tell a server it is suspended, revoked or blocked for Wallet count together as `blocked`.
+- `hlp_provider_token_age_seconds`, `hlp_provider_token_first_use_timestamp_seconds` and
+  `hlp_nonce_store_fill_ratio` move before the relay stops: the age of the signer's latest provider token, the
+  first use of the one Apple sees, and how full the store of used nonces is.
 - `/stats` has `refusedRequests`: the push requests of the window that the relay turned away as a whole because it
   was not sending. The other figures keep their meaning, items that went to Apple; a day without sending looked
   like a quiet day in them.
@@ -28,6 +31,9 @@ All notable changes to this project are documented in this file. The format foll
   only one. It said `ok` although no push could go out. The value is not new.
 - `hlp_push_total` counts the items of a push request refused as a whole, under the reason of the refusal. They
   were in no metric, so the share of pushes that got through looked better than it was.
+- `docs/operations.md` names a threshold for slow deliveries that can be reached: a fifth of the answers above one
+  second within an hour. A 95th percentile above five seconds could not happen, because the relay gives an item two
+  seconds in the queue and Apple three.
 
 ### Fixed
 

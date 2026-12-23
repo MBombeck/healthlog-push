@@ -96,4 +96,29 @@ func (r *Relay) describeStops() {
 	for _, s := range stops {
 		r.Metrics.Set("hlp_push_stopped", 0, "reason", s.reason)
 	}
+	r.Metrics.Help("hlp_provider_token_age_seconds", "Age of the signer's latest provider token; -1 while there is none to send with.")
+	r.Metrics.Help("hlp_provider_token_first_use_timestamp_seconds", "Unix time of the first use of the provider token in use on the present connection to Apple; 0 before the first push.")
+	r.Metrics.Help("hlp_nonce_store_fill_ratio", "Nonces remembered over all instances, as a share of the most the relay holds.")
+	r.earlyGauges(r.started)
+}
+
+// earlyGauges sets the gauges that move before a stop does. The scrape shows them from the copy taken every
+// heldRefresh, for which they are computed.
+func (r *Relay) earlyGauges(now time.Time) {
+	r.mu.Lock()
+	fill := float64(len(r.nonces)) / nonceTotalMax
+	r.mu.Unlock()
+	r.Metrics.Set("hlp_nonce_store_fill_ratio", fill)
+	age, first := int64(-1), int64(0)
+	if r.tokenUse != nil {
+		u := r.tokenUse(r.mainEnv() == "sandbox")
+		if u.Issued != 0 {
+			age = max(0, now.Unix()-u.Issued)
+		}
+		if !u.FirstUsed.IsZero() {
+			first = u.FirstUsed.Unix()
+		}
+	}
+	r.Metrics.Set("hlp_provider_token_age_seconds", float64(age))
+	r.Metrics.Set("hlp_provider_token_first_use_timestamp_seconds", float64(first))
 }

@@ -3,7 +3,9 @@ package relay
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -218,4 +220,45 @@ func TestStopWithoutTraffic(t *testing.T) {
 	if got, want := h.stopLines(), []string{"stopped no_provider_token alert", "resumed no_provider_token 1m0s"}; !slices.Equal(got, want) {
 		t.Fatalf("log %v, want %v", got, want)
 	}
+}
+
+// TestTokenAndNonceGauges: the age of the signer's token warns before it is too old to send with, its first use
+// says when Apple last saw a change, and the nonce store shows how full it is before it refuses anybody.
+func TestTokenAndNonceGauges(t *testing.T) {
+	h := newHarness(t)
+	i, d := h.register(), newDevice(0xb3)
+	const age, use, fill = "hlp_provider_token_age_seconds", "hlp_provider_token_first_use_timestamp_seconds", "hlp_nonce_store_fill_ratio"
+	want := func(when string, values map[string]float64) {
+		t.Helper()
+		h.clk.Add(heldRefresh)
+		rec := httptest.NewRecorder()
+		h.r.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", http.NoBody))
+		for s, v := range values {
+			_, line, _ := strings.Cut(rec.Body.String(), "\n"+s+" ")
+			line, _, _ = strings.Cut(line, "\n")
+			if got, err := strconv.ParseFloat(line, 64); err != nil || got != v {
+				t.Errorf("%s: %s is %q, want %v", when, s, line, v)
+			}
+		}
+	}
+	want("before the first push", map[string]float64{age: 300, use: 0, fill: 0})
+	first := float64(h.clk.Now().Unix())
+	i.activate(d)
+	h.clk.Add(10 * time.Minute)
+	h.tokens.renew(t, h.clk.Now())
+	i.push1(alertItem("a", d))
+	want("a new token in the file, the old one in use", map[string]float64{age: 300, use: first})
+	h.r.mu.Lock()
+	h.r.nonces = make([]heldNonce, nonceTotalMax/4)
+	h.r.mu.Unlock()
+	want("a quarter of the nonces", map[string]float64{fill: 0.25})
+	h.r.mu.Lock()
+	h.r.nonces = nil
+	h.r.mu.Unlock()
+	h.tokens.renew(t, h.clk.Now().Add(time.Hour))
+	want("a token from a clock that is ahead", map[string]float64{age: 0})
+	h.tokens.mu.Lock()
+	h.tokens.jwt, h.tokens.iat = "", 0
+	h.tokens.mu.Unlock()
+	want("no token", map[string]float64{age: -1})
 }

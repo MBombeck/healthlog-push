@@ -99,11 +99,14 @@ The operator's monitoring keeps the scraped values for **6 months**, then delete
 | `hlp_refusals_total` | requests refused as a whole | `code` (the `error` of the answer, from the fixed list in [protocol.md](../spec/protocol.md); the errors that tell a server it is suspended, revoked or blocked for Wallet count together as blocked) | why requests are refused: a server with a wrong clock, one that is too old, a scanner, or the relay itself | every 5 min |
 | `hlp_body_budget_refused_total` | requests refused because the budget for request bodies in flight was full | none | flood detection | every 5 min |
 | `hlp_nonce_store_refused_total` | signed requests refused because the store of the last ten minutes' nonces was full | none | flood detection | every 5 min |
+| `hlp_nonce_store_fill_ratio` | how full the store of the last ten minutes' nonces is, over all instances: 1 is the most it holds | none | flood detection before anybody is refused | every 5 min |
 | `hlp_connections_rejected_total` | connections refused at the connection caps | none | flood detection | every 5 min |
 | `hlp_http_errors_total` | error lines of the HTTP server, discarded because they carry addresses | none | noticing TLS scans without logging addresses | every 5 min |
 | `hlp_breaker_open` | 1 while the token-failure breaker is open or half-open | none | an alarm | live |
 | `hlp_apns_misconfigured` | 1 while Apple rejects the relay's provider token | none | an alarm | live |
 | `hlp_db_writable` | 1 while the store accepts writes | none | an alarm | live |
+| `hlp_provider_token_age_seconds` | age of the provider token the signer wrote last; -1 while there is none to send with | none | an early warning: the signer writes one every 30 minutes, and the relay stops sending at 55 | every 5 min |
+| `hlp_provider_token_first_use_timestamp_seconds` | the time a push first went to Apple with the provider token in use, on the present connection; 0 before the first push | none | checking Apple's rule of 20 minutes between two new tokens | every 5 min |
 | `hlp_push_stopped` | 1 while the relay refuses or holds the pushes of every instance | `reason` (maintenance, key_rejected, breaker_open, no_provider_token, provider_token_refused, nonce_store_full; for a part of the pushes only: maintenance_part, silent_throttled) | an alarm, and how long it lasted | live |
 | `hlp_wallet_requests_total` | Wallet signatures (per request) and pass pushes (per item), only when Wallet is on | `op` (sign, notify), `result` (ok, invalid, rate, quota, global, blocked, maintenance, unavailable, storage, unknown_instance, accepted, unregistered, rejected, token_quota) | whether Wallet works and how often it is refused | every 5 min |
 | `hlp_wallet_cert_days_left` | days the Pass Type ID certificate is still valid; -1 while the wallet process does not answer; absent while Wallet is off | none | an alarm a month before the certificate expires | every 5 min |

@@ -44,9 +44,20 @@ func TestRefusalCodesAreDeclared(t *testing.T) {
 			t.Errorf("a request can be refused with %s, which has no series on a fresh relay", code)
 		}
 	}
+	var spec string
+	for _, f := range []string{"../../spec/protocol.md", "../../spec/wallet.md"} {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		spec += string(raw)
+	}
 	for _, code := range refusalCodes {
 		if !written[code] {
 			t.Errorf("no request is ever refused with %s", code)
+		}
+		if code != refusalBlocked && !strings.Contains(spec, "`"+code+"`") {
+			t.Errorf("the specification does not name the error %s", code)
 		}
 	}
 	for _, code := range []string{"instance_suspended", "instance_revoked", "wallet_blocked"} {
