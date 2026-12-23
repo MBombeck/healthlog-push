@@ -53,6 +53,11 @@ All notable changes to this project are documented in this file. The format foll
   logged as `relay.clock_jumped` and deletes nothing. After an outage of several days the retention catches up
   at the same pace, which the privacy notice now says (version 1.5; the consent text is unchanged). The run
   that finds the jump also promotes no instance; the next day's does.
+- The documents state the token lengths the relay takes. `spec/relay-api.yaml` and `docs/api.md` still had the
+  limit of 100 bytes for device and activity tokens from before 1.0.11, so a client built from the OpenAPI file
+  refused the 256 character push-to-start tokens; it is 512 characters. `spec/wallet.md` promised 512 for pass
+  push tokens, for which the relay and the OpenAPI file have always had 200. The limits themselves are
+  unchanged, and a test now holds the documents to them.
 
 ### Security
 

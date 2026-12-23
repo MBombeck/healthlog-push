@@ -28,8 +28,8 @@ characters), public keys 32 bytes (43 characters).
 - Response bodies are at most 64 KiB (65,536 bytes; a body that would be longer is answered `500 internal`).
   A client refuses a response body over 256 KiB without reading on.
 - At most 16 concurrent streams per HTTP/2 connection.
-- Binary values are unpadded base64url. Device and activity tokens are hex (32 to 100 bytes). Token tags
-  are lowercase hex of `SHA-256("hl-push-token" || token)[0:16]`.
+- Binary values are unpadded base64url. Device and activity tokens are hex (64 to 512 characters, even length).
+  Token tags are lowercase hex of `SHA-256("hl-push-token" || token)[0:16]`.
 - Signed texts are fields joined with a single `\n`, no trailing newline. Times are Unix seconds and must be
   within 300 seconds of the relay clock.
 - Every response carries `Cache-Control: no-store`, `Strict-Transport-Security`,
@@ -671,7 +671,7 @@ HL-Signature: <86 base64url>
 ```
 
 Results per item: `accepted`, `unregistered` (drop that registration), `rejected`, `token_quota` (12 an hour
-and 48 a day per token), `unavailable` (try later). At most 50 items; 60 pass pushes a minute and 300 a day
+and 48 a day per token), `unavailable` (try later). At most 50 items with tokens of 64 to 200 characters; 60 pass pushes a minute and 300 a day
 per instance in probation, 3000 a day in standard (`429 wallet_rate`, `429 wallet_quota`).
 
 ## Public pages

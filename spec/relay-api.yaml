@@ -919,9 +919,9 @@ components:
       type: string
       pattern: '^[A-Za-z0-9_-]{22}$'
     Token:
-      description: APNs device or activity token, hex (upper- or lowercase), 32 to 100 bytes.
+      description: APNs device or activity token, hex (upper- or lowercase), 64 to 512 characters, even length.
       type: string
-      pattern: '^([0-9A-Fa-f]{2}){32,100}$'
+      pattern: '^([0-9A-Fa-f]{2}){32,256}$'
     TokenTag:
       description: SHA-256("hl-push-token" || token)[0..16], lowercase hex.
       type: string
