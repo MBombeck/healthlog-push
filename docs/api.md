@@ -672,8 +672,9 @@ HL-Signature: <86 base64url>
 ```
 
 Results per item: `accepted`, `unregistered` (drop that registration), `rejected`, `token_quota` (12 an hour
-and 48 a day per token), `unavailable` (try later). At most 50 items with tokens of 64 to 200 characters; 60 pass pushes a minute and 300 a day
-per instance in probation, 3000 a day in standard (`429 wallet_rate`, `429 wallet_quota`).
+and 48 a day per token), `unavailable` (try later). At most 50 items with tokens of 64 to 200 characters; 60
+pass pushes a minute and 300 a day per instance in probation, 3000 a day in standard (`429 wallet_rate`,
+`429 wallet_quota`).
 
 ## Public pages
 
@@ -740,10 +741,11 @@ token no longer valid (`unregistered`, `soft_invalid`, `activity_gone`), and `th
 throttled for the device. Shares are rounded to four places.
 
 `refusedRequests` are the push requests the relay turned away as a whole with a `503` because it was not
-sending: paused, its key rejected by Apple, its breaker open, or its nonce store full. Apple never saw their
-items, so they are in none of the figures above. It counts requests and not notifications, and a server repeats
-a refused request, so one notification can be behind several. Requests refused before their signature was
-checked are left out, because anybody can cause them. Relays up to 1.0.12 do not have the field.
+sending: paused for all or for the instance's tier, its key rejected by Apple, its breaker open, or its nonce
+store full. Apple never saw their items, so they are in none of the figures above. It counts requests and not
+notifications, and a server repeats a refused request, so one notification can be behind several. Requests
+refused before their signature was checked are left out, because anybody can cause them, and so are those refused
+for a limit or a block of their own instance. Relays up to 1.0.12 do not have the field.
 
 The latency percentiles are the upper bounds of the buckets of `hlp_delivery_latency_seconds` they fall in, so
 "at most this long"; the per-day histogram behind them lives in memory, and `daysCovered` says over how many

@@ -188,18 +188,18 @@ passed to Apple (all kinds together), Apple's refusals, how long Apple took to a
 itself is working. So the operator's monitoring shows at what time a notification passed through the relay and
 how long Apple took to accept it. It does not show which server sent it, which device it went to, what kind of
 notification it was or what it said. While only very few servers use the relay, these current counts still
-reflect their traffic in aggregate: with a single active server, they are that server's. Every other figure, among them every count
-by kind of notification and the figures about registered servers and bound devices, is refreshed only every
-five minutes, and a tier with fewer than three servers is counted together with the others. The monitoring
-keeps these values for 6 months.
+reflect their traffic in aggregate: with a single active server, they are that server's. Every other figure,
+among them every count by kind of notification and the figures about registered servers and bound devices, is
+refreshed only every five minutes, and a tier with fewer than three servers is counted together with the
+others. The monitoring keeps these values for 6 months.
 
 The relay also publishes day totals for everyone at https://push.healthlog.dev/stats: over the last 7 and
 30 completed UTC days, how many notifications went to Apple, the shares Apple accepted, that failed, whose
 token was no longer valid or that Apple throttled, how many delivery requests the relay turned away because it
 was not sending, how long Apple took to answer (as coarse upper bounds), and how long the relay has been
-running. Nothing is shown while fewer than three servers are registered, and a period stays
-empty unless at least three servers had a notification accepted on a completed day in it. The totals name no server, no device, no class of notification, no number of servers and no time of
-day.
+running. Nothing is shown while fewer than three servers are registered, and a period stays empty unless at
+least three servers had a notification accepted on a completed day in it. The totals name no server, no
+device, no class of notification, no number of servers and no time of day.
 
 
 ## 7. Logs
