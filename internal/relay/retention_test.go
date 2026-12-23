@@ -89,7 +89,7 @@ func (k *kept) jumps() int { return strings.Count(k.h.logs.String(), "relay.cloc
 // TestClockJumpDeletesNothing: a host that starts before its time is set, or a wrong time server, moves the
 // clock by days or by a year. The daily run, at the jump, at every restart while the clock is wrong and once
 // it is right again, deletes no binding, no instance and no block, writes no export without them, and logs
-// each jump. The relay refuses every signed request while its clock is wrong, so nothing else happens then.
+// each jump. Requests are left out: a server follows the relay's clock by up to a day and is served then.
 func TestClockJumpDeletesNothing(t *testing.T) {
 	for _, days := range []int{3, 35, 98, 400, -400} {
 		k := newKept(t)
@@ -161,5 +161,53 @@ func TestRetentionCountsTheDaysTheRelayRan(t *testing.T) {
 	}
 	if k.h.state(k.waiting) != "" {
 		t.Fatal("provisional binding kept for 40 days")
+	}
+}
+
+// TestClockSetBackOverMidnight: the daily run comes seconds after midnight, and a time server then sets the
+// clock back by a few seconds. That is a day less without anything being wrong: no alarm, and the retention
+// goes on the next day.
+func TestClockSetBackOverMidnight(t *testing.T) {
+	k := newKept(t)
+	day := func() int { k.h.r.mu.Lock(); defer k.h.r.mu.Unlock(); return k.h.r.control.RetentionDay }
+	for _, step := range []int{-1, 1, 1} {
+		k.h.clk.Add(time.Duration(step) * oneDay)
+		k.h.r.Daily()
+		k.check(t, "after a step")
+	}
+	if n := k.jumps(); n != 0 {
+		t.Errorf("%d jumps logged, want none", n)
+	}
+	if want := store.Day(k.h.clk.Now()); day() != want {
+		t.Errorf("retention at day %d, want %d", day(), want)
+	}
+}
+
+// TestPromotionAroundAJump: the promotion rules count days as well, so they rest in the run that finds the
+// clock somewhere else, and in its repetitions by restarts. After an outage they go on the next day and do
+// not wait until the retention has caught up.
+func TestPromotionAroundAJump(t *testing.T) {
+	tier := func(h *harness, i *instance) string {
+		info, err := h.r.Instance(i.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.Tier
+	}
+	h := newHarness(t)
+	i := h.register()
+	i.activate(newDevice(0xb6))
+	h.r.Daily()
+	h.clk.Add(20 * oneDay)
+	for range 3 {
+		h.r.Daily()
+		if tier(h, i) != store.TierProbation {
+			t.Fatal("promoted by a clock that had just jumped")
+		}
+	}
+	h.clk.Add(oneDay)
+	h.r.Daily()
+	if tier(h, i) != store.TierStandard {
+		t.Fatal("not promoted on the second day after an outage")
 	}
 }

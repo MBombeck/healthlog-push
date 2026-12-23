@@ -172,7 +172,7 @@ func (r *Relay) storeBindingLocked(s *instState, m string, cur, nb *store.Bindin
 // restart every statement must be newer than the start. A block without a key (restored from an export) is
 // never undone this way.
 func (r *Relay) optOutReturnLocked(blockMAC, instID string, block store.PairBlock, kh []byte, b *wire.Bind) bool {
-	floor := r.started.Unix()
+	floor := r.acceptFrom
 	if t, ok := r.recentOptOuts[blockMAC+"\x00"+instID]; ok {
 		floor = max(floor, t)
 	}

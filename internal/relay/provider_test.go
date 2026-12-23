@@ -143,11 +143,95 @@ func TestKeyFaultOfOneEnvironmentSparesTheOther(t *testing.T) {
 	if res := dev.push1(sandboxItem("late")); res.Error != "relay_misconfigured" || len(h.apns.requests()) != sends {
 		t.Fatalf("sandbox still sending: %+v", res)
 	}
+	if !strings.Contains(h.logs.String(), `"stopped_sandbox"`) {
+		t.Error("the alarm does not say that only sandbox stopped")
+	}
+	other := newDevice(0xa6) // the same token with another key: a conflict, which takes a push to resolve
+	bb = other.bindBody(i.id, h.clk.Now().Unix())
+	bb.Env = "sandbox"
+	if rp := i.do(http.MethodPost, "/v1/bindings", bb); rp.str("reason") != "challenge_unsent" || len(h.apns.requests()) != sends {
+		t.Fatalf("a challenge while stopped: %d %s", rp.Status, rp.Raw)
+	}
 	h.apns.refuse(0, "", func(string, string) bool { return false })
 	if err := h.r.BreakerCommand("reset-apns"); err != nil {
 		t.Fatal(err)
 	}
 	if res := dev.push1(sandboxItem("fixed")); res.Result != "accepted" {
 		t.Fatalf("after the reset: %+v", res)
+	}
+	bb = other.bindBody(i.id, h.clk.Now().Unix())
+	bb.Env = "sandbox"
+	if rp := i.do(http.MethodPost, "/v1/bindings", bb); rp.str("reason") != "challenge_sent" {
+		t.Fatalf("the challenge after the reset: %d %s", rp.Status, rp.Raw)
+	}
+}
+
+// TestKeyFaultStopsASandboxOnlyRelay: where sandbox is all a relay serves, a key fault there is a total
+// outage and shows as one.
+func TestKeyFaultStopsASandboxOnlyRelay(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.Environments = map[string]bool{"sandbox": true} })
+	i, d := h.register(), newDevice(0xa7)
+	bb := d.bindBody(i.id, h.clk.Now().Unix())
+	bb.Env = "sandbox"
+	if rp := i.do(http.MethodPost, "/v1/bindings", bb); rp.Status != http.StatusCreated {
+		t.Fatalf("bind: %d %s", rp.Status, rp.Raw)
+	}
+	it := alertItem("a", d)
+	it.Env = "sandbox"
+	h.apns.refuse(http.StatusForbidden, "BadEnvironmentKeyIdInToken", everyPush)
+	for range 2 {
+		i.push1(it)
+		h.clk.Add(31 * time.Minute)
+		h.tokens.renew(t, h.clk.Now())
+	}
+	if hz, ok := h.r.Health(); ok || hz.Status != "down" {
+		t.Fatalf("health: %+v", hz)
+	}
+	if rp, _ := i.push(it); rp.Status != http.StatusServiceUnavailable || rp.str("error") != "relay_misconfigured" {
+		t.Fatalf("the request: %d %s", rp.Status, rp.Raw)
+	}
+	if !strings.Contains(h.logs.String(), `"stopped"`) {
+		t.Error("the alarm does not say that the relay stopped")
+	}
+}
+
+// TestWrongClockIsNoKeyFault: tokens signed while the clock was ahead are refused, two in a row, and the relay
+// stops. Once the clock is right those tokens lie in the future: the stop ends by itself with the next tick.
+// A stop over a token of the past stays.
+func TestWrongClockIsNoKeyFault(t *testing.T) {
+	h := newHarness(t)
+	i := h.register()
+	d := newDevice(0xa8)
+	i.activate(d)
+	stop := func() {
+		t.Helper()
+		h.apns.refuse(http.StatusForbidden, "InvalidProviderToken", everyPush)
+		for range 2 {
+			h.clk.Add(31 * time.Minute)
+			h.tokens.renew(t, h.clk.Now())
+			i.push1(alertItem("p", d))
+		}
+		h.r.Tick()
+		if hz, _ := h.r.Health(); hz.Status != "down" {
+			t.Fatalf("two tokens refused, health %+v", hz)
+		}
+		h.apns.refuse(0, "", func(string, string) bool { return false })
+	}
+	h.clk.Add(3 * time.Hour)
+	stop()
+	h.clk.Add(-3 * time.Hour)
+	h.tokens.renew(t, h.clk.Now())
+	h.r.Tick()
+	if hz, _ := h.r.Health(); hz.Status != "ok" || live(t, h)["hlp_apns_misconfigured"] != 0 {
+		t.Fatalf("with the clock right again: %+v", hz)
+	}
+	if res := i.push1(alertItem("q", d)); res.Result != "accepted" {
+		t.Fatalf("%+v", res)
+	}
+	stop()
+	h.clk.Add(time.Hour)
+	h.r.Tick()
+	if hz, _ := h.r.Health(); hz.Status != "down" {
+		t.Fatalf("a stop over a real fault ended by itself: %+v", hz)
 	}
 }

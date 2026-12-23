@@ -31,6 +31,9 @@ func (r *Relay) startChallenge(s *instState, m string, b *wire.Bind, kh []byte, 
 	today := store.Day(now)
 	tl := r.tierLimits(s.rec)
 	r.Metrics.Inc("hlp_bindings_total", "result", "conflict")
+	if r.provider[b.Env].stopped { // Apple refuses everything there; the day's challenge is not spent on that
+		return &errBody{Error: "binding_conflict", Reason: "challenge_unsent", RetryAfter: jitter(time.Minute)}
+	}
 	// One challenge per token, instance and day: one instance cannot use up the challenge of another, and
 	// an instance can wake a device at most once a day.
 	ck := m + "\x00" + s.rec.ID
@@ -50,9 +53,6 @@ func (r *Relay) startChallenge(s *instState, m string, b *wire.Bind, kh []byte, 
 	err := r.q.Push(&queue.Job{Instance: s.rec.ID, Run: func() {
 		res := r.sender.Send(context.Background(), p)
 		r.observeSend(kindSilentWake, now, res)
-		r.mu.Lock()
-		r.providerAnswerLocked(b.Env, res)
-		r.mu.Unlock()
 		r.Metrics.Inc("hlp_challenges_total", "result", string(res.Outcome))
 	}, Drop: func() {}})
 	if err != nil {

@@ -86,8 +86,9 @@ func (r *Relay) Run(ctx context.Context) {
 func (r *Relay) Tick() {
 	r.mu.Lock()
 	r.flushLocked()
-	now := r.cfg.Now()
+	now := r.nowLocked()
 	r.expireNoncesLocked(now)
+	r.forgetFutureFaultsLocked(now)
 	for ch, pc := range r.conflicts {
 		if now.After(pc.expires) {
 			delete(r.conflicts, ch)
@@ -181,10 +182,10 @@ func (r *Relay) Daily() {
 		r.lastDay = today
 	}
 	r.flushLocked()
-	r.moveRetentionLocked(today)
+	steady := r.moveRetentionLocked(today)
 	day := r.retentionDayLocked(today)
 	removed := r.pruneBindingsLocked(day)
-	r.pruneInstancesLocked(day, today)
+	r.pruneInstancesLocked(day, today, steady)
 	if err := r.st.Prune(day); err != nil {
 		r.setDBError(err)
 	}
@@ -225,9 +226,9 @@ func (r *Relay) pruneBindingsLocked(day int) int {
 }
 
 // pruneInstancesLocked removes suspended and revoked records after the block retention, idle instances and
-// silent instances that never delivered, counted to day, and runs the promotion rules for the rest unless
-// that is not today: they count days as well.
-func (r *Relay) pruneInstancesLocked(day, today int) {
+// silent instances that never delivered, counted to day. For the rest it runs the promotion rules, which count
+// to today, when promote is set.
+func (r *Relay) pruneInstancesLocked(day, today int, promote bool) {
 	thisWeek := store.Week(day)
 	for id, s := range r.instances {
 		in := s.rec
@@ -250,7 +251,7 @@ func (r *Relay) pruneInstancesLocked(day, today int) {
 			}
 			continue
 		}
-		if day == today {
+		if promote {
 			r.promoteLocked(s, today)
 		}
 	}

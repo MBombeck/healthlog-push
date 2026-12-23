@@ -77,7 +77,9 @@ type Relay struct {
 	devs          map[string]*devQuota
 	idem          map[string]*idemEntry
 	idemOrder     []string
-	nonces        []heldNonce // of every instance, oldest first (nonces.go)
+	nonces        []heldNonce // of every instance, in the order of expiry (nonces.go)
+	acceptFrom    int64       // unix; nothing signed before is taken (nowLocked)
+	lastClock     int64       // unix; the last reading of nowLocked
 	conflicts     map[string]*pendingConflict
 	activities    map[string]*activityQuota // per Live Activity update token MAC, cleared daily
 	lastTick      time.Time
@@ -154,6 +156,7 @@ func New(cfg Config, st *store.Store, sender Sender) (*Relay, error) {
 	now := cfg.Now()
 	r := &Relay{
 		cfg: cfg, st: st, sender: sender, started: now, Metrics: metrics.New(), ErrLog: &logx.CountingWriter{},
+		acceptFrom: now.Unix(), lastClock: now.Unix(),
 		instances: map[string]*instState{}, byKey: map[string]string{}, bindings: map[string]*store.Binding{},
 		byInst: map[string]map[string]struct{}{}, dirtyInst: map[string]bool{}, dirty: map[string]bool{},
 		devs: map[string]*devQuota{}, idem: map[string]*idemEntry{}, conflicts: map[string]*pendingConflict{},

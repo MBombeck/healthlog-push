@@ -11,20 +11,24 @@ import (
 // has a day of its own. On a relay that runs, it is today. When the clock has moved by anything but one day
 // since the last daily run, it stays where it was, and from then on it gains one day per daily run until it is
 // today again. The same holds after the relay was off for longer: the days it missed do not count at once.
-func (r *Relay) moveRetentionLocked(today int) {
+//
+// It reports whether today can be believed: not in the run that finds the jump, nor when that run is repeated
+// on the same day, as by a restart.
+func (r *Relay) moveRetentionLocked(today int) (steady bool) {
 	c := &r.control
 	switch moved := today - c.DailyDay; {
 	case c.DailyDay == 0: // the first daily run on this store
-		c.RetentionDay = today
-	case moved == 0:
-		return
+		c.RetentionDay, steady = today, true
+	case moved == 0, moved == -1: // -1: set back by a little, over midnight, right after the daily run
+		return c.RetentionDay == c.DailyDay
 	case moved == 1:
-		c.RetentionDay = min(today, c.RetentionDay+2)
+		c.RetentionDay, steady = min(today, c.RetentionDay+2), true
 	default:
 		logx.Alert("relay.clock_jumped", logx.Int(logx.KValue, int64(moved)))
 	}
 	c.DailyDay = today
 	r.persist(r.saveControl())
+	return steady
 }
 
 // retentionDayLocked is the day to count to: never one the clock has not reached, nor, before the first daily
