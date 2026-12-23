@@ -29,7 +29,7 @@ type instState struct {
 	pushMin       limits.Window
 	pushDay       limits.Window
 	badSig        *limits.Bucket
-	nonces        map[string]int64 // nonce to expiry (unix)
+	nonces        map[string]struct{} // nonces of the last 600 s; Relay.nonces holds their expiry
 	day           int
 	newBindings   int64
 	invalid       int64
@@ -77,7 +77,9 @@ type Relay struct {
 	devs          map[string]*devQuota
 	idem          map[string]*idemEntry
 	idemOrder     []string
-	nonceTotal    int
+	nonces        []heldNonce // of every instance, in the order of expiry (nonces.go)
+	acceptFrom    int64       // unix; nothing signed before is taken (nowLocked)
+	lastClock     int64       // unix; the last reading of nowLocked
 	conflicts     map[string]*pendingConflict
 	activities    map[string]*activityQuota // per Live Activity update token MAC, cleared daily
 	lastTick      time.Time
@@ -103,9 +105,7 @@ type Relay struct {
 // apnsState is what the relay has learned about Apple's answers.
 type apnsState struct {
 	apnsLastOK     time.Time
-	providerBadIat int64 // iat of the first provider token Apple called invalid
-	misconfigured  bool  // a newer provider token was refused too: sending stops until an operator resets
-	tooManyUntil   time.Time
+	provider       map[string]providerFault // per APNs environment (provider.go)
 	silentOffUntil time.Time
 	apple429       [10]apple429Slot // 30-second slots over five minutes
 }
@@ -127,12 +127,10 @@ type summary struct {
 	start     time.Time
 }
 
-// Idempotency and nonce bounds (spec/protocol.md).
+// Idempotency bounds (spec/protocol.md).
 const (
 	idemTTL           = 10 * time.Minute
 	idemMax           = 200000
-	noncePerInst      = 2000
-	nonceTotalMax     = 200000
 	challengeTTL      = 30 * time.Minute
 	conflictStaleDays = 7
 )
@@ -158,6 +156,7 @@ func New(cfg Config, st *store.Store, sender Sender) (*Relay, error) {
 	now := cfg.Now()
 	r := &Relay{
 		cfg: cfg, st: st, sender: sender, started: now, Metrics: metrics.New(), ErrLog: &logx.CountingWriter{},
+		acceptFrom: now.Unix(), lastClock: now.Unix(),
 		instances: map[string]*instState{}, byKey: map[string]string{}, bindings: map[string]*store.Binding{},
 		byInst: map[string]map[string]struct{}{}, dirtyInst: map[string]bool{}, dirty: map[string]bool{},
 		devs: map[string]*devQuota{}, idem: map[string]*idemEntry{}, conflicts: map[string]*pendingConflict{},
@@ -167,7 +166,8 @@ func New(cfg Config, st *store.Store, sender Sender) (*Relay, error) {
 		lastDay: store.Day(now), summary: newSummary(now), global: map[store.GlobalKey]int64{},
 		pools: pools{probationMin: limits.Window{Size: time.Minute}, standardMin: limits.Window{Size: time.Minute},
 			minuteAll: limits.Window{Size: time.Minute}},
-		wallet: walletState{signMin: limits.Window{Size: time.Minute}, passToks: map[string]*passTokenQuota{}, walletIdm: map[string]walletIdem{}},
+		apnsState: apnsState{provider: map[string]providerFault{}},
+		wallet:    walletState{signMin: limits.Window{Size: time.Minute}, passToks: map[string]*passTokenQuota{}, walletIdm: map[string]walletIdem{}},
 	}
 	if err := st.GetControl(&r.control); err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, err
@@ -212,7 +212,7 @@ func (r *Relay) addInstance(in *store.Instance) {
 	now := r.cfg.Now()
 	s := &instState{
 		rec: in, reqMin: limits.Window{Size: time.Minute}, pushMin: limits.Window{Size: time.Minute},
-		pushDay: limits.Window{Size: fullDay}, nonces: map[string]int64{}, day: store.Day(now), wallet: newWalletWindows(),
+		pushDay: limits.Window{Size: fullDay}, nonces: map[string]struct{}{}, day: store.Day(now), wallet: newWalletWindows(),
 	}
 	tl := r.tierLimits(in)
 	s.badSig = limits.NewBucket(float64(tl.BadSignatureBurst), float64(tl.BadSignatureBurst)/60, now)

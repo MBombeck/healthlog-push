@@ -25,7 +25,8 @@ So:
 - An APNs authentication key (`.p8`) from your Apple developer account, with its key id and your team id.
   Create it with the environment scope **"Sandbox & Production"**, so the same key serves development builds
   and TestFlight or App Store builds. A key limited to one environment fails on the other with
-  `BadEnvironmentKeyInToken`.
+  `BadEnvironmentKeyIdInToken`. On a relay that serves both, a key limited to production leaves sandbox
+  items refused with `503 relay_misconfigured`; one limited to sandbox stops the relay as a whole.
 - The bundle id of your app build as the APNs topic. The relay sends Live Activity starts, updates and
   ends to `<topic>.push-type.liveactivity`.
 - A released image, pinned by digest and verified ([release-verification.md](release-verification.md)).

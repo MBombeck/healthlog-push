@@ -3,7 +3,6 @@ package relay
 import (
 	"encoding/hex"
 	"errors"
-	"time"
 
 	"github.com/MBombeck/healthlog-push/internal/logx"
 	"github.com/MBombeck/healthlog-push/internal/store"
@@ -137,7 +136,7 @@ func (r *Relay) BreakerCommand(cmd string) error {
 	case "close":
 		r.breaker.Close()
 	case "reset-apns":
-		r.misconfigured, r.providerBadIat, r.tooManyUntil = false, 0, time.Time{}
+		clear(r.provider)
 		r.Metrics.Set("hlp_apns_misconfigured", 0)
 	default:
 		return errors.New("use open|close|reset-apns")

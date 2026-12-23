@@ -6,6 +6,65 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Fixed
+
+- The store of used nonces no longer fills up for good. A nonce was forgotten only when its own instance sent
+  again and already had 1,000 of them, while the relay-wide limit of 200,000 counted the expired ones of
+  everybody. With enough instances the limit would have been reached after some weeks and every signed request
+  of every instance answered `503 overloaded` until a restart. Expired nonces of all instances now go with the
+  next signed request or the minute tick. `hlp_nonce_store_refused_total` counts refusals for a full store.
+- A relay that started while its clock was ahead serves everybody as soon as the clock is right. It refused
+  every signed request with `401 stale_timestamp` until the clock had reached the time of the start again, or
+  until a restart.
+- The signer renews a provider token by its date. It went by the time its process had seen pass, so after a
+  clock that was behind had been set right, or a suspended host had woken up, the relay could be without a
+  usable token for up to 30 minutes and sent nothing.
+- A stop for a rejected provider token ends by itself when the token was dated ahead of the clock as it is now:
+  a clock that was wrong is no fault of the key.
+- A renewed provider token goes to Apple only when the last one has been in use for 21 minutes. Apple refuses a
+  new token sooner than 20 minutes after the last new one on the same connection and counts from the use. The
+  signer kept the 20 minutes between two writes instead, and the relay sent whatever was in the file. With a
+  few pushes an hour a token was often used for the first time just before the next one was written, the next
+  push minutes later came with the new one, and Apple answered `TooManyProviderTokenUpdates`; on the hosted
+  relay 19 times in 30 days, once every hour for half a day. There is now one rule, in one place, counted from
+  the first use on the connection.
+- When Apple refuses a token update all the same, the relay goes on with the token before it, if it has one that
+  is young enough, and the push that carried the new one is to be sent again after about 30 seconds. It used to answer every push of every
+  instance with `503 apns_unavailable` for 20 minutes, longer than a HealthLog server keeps trying to deliver
+  an alert or a Live Activity push, so those were lost and not just late. The request-level
+  `503 apns_unavailable` no longer occurs; as an item result it stays.
+- The relay keeps exactly one connection to each Apple host. The transport's limit of four did not hold for
+  HTTP/2: a burst on a fresh connection could open many more, each with its own count of token changes. A push
+  that finds the connection closing is sent on the next one instead of failing.
+- Every `403` that blames the provider token or its key counts as the relay's misconfiguration. Only
+  `InvalidProviderToken` did; `BadEnvironmentKeyIdInToken` (known to the relay only in the spelling without
+  `Id`), `UnrelatedKeyIdInToken` and `MissingProviderToken` were answered with a final `502 apns_rejected`, so
+  after a key change every push could have failed for good while `/healthz` stayed `ok`. They are now answered
+  with `503 relay_misconfigured`, not kept for replay, and stop the relay with the second token. A relay that
+  serves production and sandbox counts them separately, so a key limited to production does not stop
+  production because of a sandbox device. After `UnrelatedKeyIdInToken` the relay opens a new connection, as
+  Apple asks.
+- The signer replaces a provider token dated in the future at once. One written while the clock was ahead was
+  refused by Apple and, after a restart of the signer, never became due.
+- A wrong clock no longer deletes anything. The daily run took the day from the wall clock, so a host that
+  started before its time was set could lose provisional bindings (three days ahead), instances without a
+  device (five weeks) or every binding, instance and opt-out block (months), and the export was written
+  without them. The retention now has a day of its own that follows the clock one day per daily run; a jump is
+  logged as `relay.clock_jumped` and deletes nothing. After an outage of several days the retention catches up
+  at the same pace, which the privacy notice now says (version 1.5; the consent text is unchanged). The run
+  that finds the jump also promotes no instance; the next day's does.
+
+### Security
+
+- The time window of a signed request is checked again once its body has arrived, together with the nonce. A
+  request signed with a clock five minutes ahead and repeated in the last second of its window with a slow body
+  could otherwise find its nonce forgotten.
+- When the relay finds its clock set back, it takes nothing signed before that moment. Nonces may have run out
+  while the clock was ahead, and their requests would be inside the time window once more.
+- A request body may nest at most 16 arrays and objects. The key check that reads a body first had no limit of
+  its own and leaned on the one inside the standard library, 10,000 levels. The deepest valid body has five, and
+  a deeper one was refused before as well, only later.
+
 ## [1.0.12] - 2026-12-11
 
 ### Added

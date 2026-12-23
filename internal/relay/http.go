@@ -172,20 +172,21 @@ func remoteAddr(req *http.Request) netip.Addr {
 // always verified: a valid request is never refused because of someone else's failed attempts. It writes
 // the error response itself.
 func (r *Relay) auth(w http.ResponseWriter, req *http.Request, limit int64) (*instState, []byte, bool) {
-	now := r.cfg.Now()
 	id := req.Header.Get("HL-Instance")
+	ts, terr := wire.ParseUnix(req.Header.Get("HL-Timestamp"))
 	r.mu.Lock()
 	var key []byte
 	if s := r.instances[id]; s != nil {
 		key = s.rec.PublicKey
 	}
+	now := r.nowLocked()
+	timely := terr == nil && r.timelyLocked(ts, now)
 	r.mu.Unlock()
 	if !wire.ValidInstanceID(id) || key == nil {
 		r.fail(w, req, http.StatusUnauthorized, errBody{Error: "unknown_instance"})
 		return nil, nil, false
 	}
-	ts, err := wire.ParseUnix(req.Header.Get("HL-Timestamp"))
-	if err != nil || !wire.WithinSkew(ts, now.Unix()) || ts < r.started.Unix() {
+	if !timely {
 		r.fail(w, req, http.StatusUnauthorized, errBody{Error: "stale_timestamp", RelayTime: now.Unix()})
 		return nil, nil, false
 	}
@@ -213,7 +214,8 @@ func (r *Relay) auth(w http.ResponseWriter, req *http.Request, limit int64) (*in
 		r.fail(w, req, http.StatusUnauthorized, errBody{Error: "bad_signature"})
 		return nil, nil, false
 	}
-	if status, e := r.admitRequestLocked(s, nonce, now); e != nil {
+	now = r.nowLocked() // the body took its time
+	if status, e := r.admitRequestLocked(s, ts, nonce, now); e != nil {
 		r.fail(w, req, status, *e)
 		return nil, nil, false
 	}
@@ -224,6 +226,24 @@ func (r *Relay) auth(w http.ResponseWriter, req *http.Request, limit int64) (*in
 	r.seenLocked(s, now)
 	r.rollInstanceDay(s, now)
 	return s, body, true
+}
+
+// nowLocked reads the clock for what depends on the nonces. The relay takes nothing signed before
+// acceptFrom, because it does not know the nonces from then: that is its start, or the last time the clock was
+// found set back. Until that moment it was ahead, so nonces may be forgotten whose timestamps are valid again,
+// and a start that then lies in the future would refuse every request until the clock got there.
+func (r *Relay) nowLocked() time.Time {
+	now := r.cfg.Now()
+	if now.Unix() < r.lastClock {
+		r.acceptFrom = now.Unix()
+	}
+	r.lastClock = now.Unix()
+	return now
+}
+
+// timelyLocked reports whether a request signed at ts is inside the time window.
+func (r *Relay) timelyLocked(ts int64, now time.Time) bool {
+	return wire.WithinSkew(ts, now.Unix()) && ts >= r.acceptFrom
 }
 
 // seenLocked records that the instance was in contact this week, for the idle and undelivered rules of the
@@ -240,9 +260,13 @@ func (r *Relay) seenLocked(s *instState, now time.Time) {
 // Caller holds r.mu.
 func (r *Relay) stillThere(s *instState) bool { return r.instances[s.rec.ID] == s }
 
-// admitRequestLocked applies, to a verified request of instance s, the tier, the request rate and the
-// nonce rules, and records the nonce.
-func (r *Relay) admitRequestLocked(s *instState, nonce string, now time.Time) (int, *errBody) {
+// admitRequestLocked applies, to a verified request of instance s signed at ts, the time window, the tier, the
+// request rate and the nonce rules, and records the nonce. The window is checked again although the headers
+// have passed it: while the body was read, other requests have expired nonces by the present clock.
+func (r *Relay) admitRequestLocked(s *instState, ts int64, nonce string, now time.Time) (int, *errBody) {
+	if !r.timelyLocked(ts, now) {
+		return http.StatusUnauthorized, &errBody{Error: "stale_timestamp", RelayTime: now.Unix()}
+	}
 	switch s.rec.Tier {
 	case store.TierRevoked:
 		return http.StatusForbidden, &errBody{Error: "instance_revoked"}
@@ -254,15 +278,14 @@ func (r *Relay) admitRequestLocked(s *instState, nonce string, now time.Time) (i
 		r.rateLimited(surfaceInstanceRequests)
 		return http.StatusTooManyRequests, &errBody{Error: "instance_rate", Scope: "instance", RetryAfter: jitter(s.reqMin.RetryAfter(now)), Limits: &tl}
 	}
+	r.expireNoncesLocked(now)
 	if _, seen := s.nonces[nonce]; seen {
 		return http.StatusUnauthorized, &errBody{Error: "replayed"}
 	}
-	r.pruneNonces(s, now)
-	if len(s.nonces) >= noncePerInst || r.nonceTotal >= nonceTotalMax {
+	if !r.rememberNonceLocked(s, nonce, now) {
+		r.Metrics.Inc("hlp_nonce_store_refused_total")
 		return http.StatusServiceUnavailable, &errBody{Error: "overloaded", RetryAfter: jitter(5 * time.Second)}
 	}
-	s.nonces[nonce] = now.Unix() + 2*wire.ClockSkew
-	r.nonceTotal++
 	return 0, nil
 }
 
@@ -275,18 +298,6 @@ func (r *Relay) clientTooOld(req *http.Request) bool {
 	}
 	_, ver, err := wire.ParseClient(req.Header.Get("HL-Client"))
 	return err != nil || slices.Compare(ver[:], minVer[:]) < 0
-}
-
-func (r *Relay) pruneNonces(s *instState, now time.Time) {
-	if len(s.nonces) < noncePerInst/2 {
-		return
-	}
-	for n, exp := range s.nonces {
-		if exp < now.Unix() {
-			delete(s.nonces, n)
-			r.nonceTotal--
-		}
-	}
 }
 
 func (r *Relay) rollInstanceDay(s *instState, now time.Time) {

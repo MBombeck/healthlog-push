@@ -198,8 +198,8 @@ func newHarness(t testing.TB, opts ...option) *harness {
 	}
 	pool := x509.NewCertPool()
 	pool.AddCert(f.srv.Certificate())
-	client := &apns.Client{HTTP: apns.NewHTTPClient(&tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}), BaseURL: f.srv.URL, SandboxURL: f.srv.URL,
-		Topic: "dev.example.app", Tokens: tokens}
+	client := &apns.Client{Transport: apns.NewTransport(&tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}), BaseURL: f.srv.URL, SandboxURL: f.srv.URL,
+		Topic: "dev.example.app", Tokens: tokens, Now: clk.Now}
 	_, idKey, _ := ed25519.GenerateKey(rand.Reader)
 	cfg := Config{Host: host, Identity: idKey, MACKeys: [][]byte{bytes.Repeat([]byte{7}, 32)}, Workers: 8, Now: clk.Now,
 		ExportDir: dir, Registration: RegOpen, Registrations: limits.RegistrationLimits{PerNarrowDay: 1000, PerWideDay: 1000, GlobalHour: 1000, GlobalDay: 1000}}

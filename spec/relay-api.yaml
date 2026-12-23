@@ -167,8 +167,8 @@ paths:
         accepted push; any other instance always gets the challenge), or when the token is unbound and its
         opt-out pin names another key or no key: `reason` is `challenge_sent` (a challenge push went to the
         token), `challenge_quota` (one challenge per token, instance and day, or `challengesPerDay` reached;
-        no push was sent) or `challenge_unsent` (the push could not be queued; the quota was given back,
-        retry after `retryAfter`).
+        no push was sent) or `challenge_unsent` (the push could not be queued, or Apple refuses the relay's
+        key; the quota was not used, retry after `retryAfter`).
         Errors besides request signing: `422 invalid_item`, `422 env_unsupported`, `401 stale_timestamp`,
         `403 binding_refused`, `409 binding_conflict`, `429 binding_quota`, `503 storage_unavailable`.
       parameters:
@@ -441,7 +441,8 @@ paths:
       description: |
         Body at most 128 KiB. The answer is `200` with one result per item, in item order, unless the
         whole request is refused. Request-level refusals besides request signing: `422 invalid_item`,
-        `413 too_many_items`, `503 maintenance`, `503 relay_misconfigured`, `503 apns_unavailable`.
+        `413 too_many_items`, `503 maintenance`, `503 relay_misconfigured`. Relays up to 1.0.12 could
+        also refuse the whole request with `503 apns_unavailable`; since then it is a per-item result only.
         Per-item results are listed in `spec/protocol.md`, "Results".
       parameters:
         - $ref: "#/components/parameters/HL-Client"

@@ -176,7 +176,6 @@ func (r *Relay) handleDeleteInstance(w http.ResponseWriter, req *http.Request) {
 func (r *Relay) dropInstanceLocked(id string) {
 	if s := r.instances[id]; s != nil {
 		delete(r.byKey, string(s.rec.PublicKey))
-		r.nonceTotal -= len(s.nonces)
 	}
 	delete(r.instances, id)
 	delete(r.dirtyInst, id)
@@ -230,7 +229,7 @@ func (r *Relay) handleStatus(w http.ResponseWriter, req *http.Request) {
 func (r *Relay) serviceStateLocked(t time.Time) string {
 	paused, _ := r.paused("all", "all", t)
 	switch {
-	case r.misconfigured:
+	case r.misconfiguredLocked():
 		return "misconfigured"
 	case paused:
 		return "maintenance"

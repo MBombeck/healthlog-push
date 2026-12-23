@@ -100,8 +100,11 @@ stops at the first failure:
 | 5 | the instance is not revoked or suspended | `403 instance_revoked`, `403 instance_suspended` with `reason` |
 | 6 | the instance is within its requests-per-minute limit (every request that reaches this step counts, whatever its later result) | `429 instance_rate`, scope `instance`, with `limits` |
 | 7 | the nonce was not seen for this instance | `401 replayed` |
-| 8 | the nonce store has room (2000 per instance, 200000 in total) | `503 overloaded`, retry about 5 s |
+| 8 | the nonce store has room (2000 per instance, 200000 in total, counting only nonces that are still kept) | `503 overloaded`, retry about 5 s |
 | 9 | when the relay has a minimum server version configured: `HL-Client` parses and its version is not lower | `426 min_server_version` |
+
+Step 2 is repeated right before step 5, because the body can take its time: the window and the nonce are judged
+by the same reading of the clock.
 
 The signature is always verified. Failed attempts are never a reason to refuse a request that verifies, so
 knowing an instance id does not allow locking that instance out. The per-instance bad-signature bucket
@@ -110,7 +113,9 @@ knowing an instance id does not allow locking that instance out. The per-instanc
 
 A nonce is recorded at step 8 and kept for 600 s (twice the skew), so a request cannot be replayed while its
 timestamp is valid. Because timestamps before the relay start are refused, a restart that empties the nonce
-store does not reopen a replay window. An instance that receives `stale_timestamp` computes its offset from
+store does not reopen a replay window. When the relay finds its clock set back, that moment takes the place of
+the start: nonces may have run out while the clock was ahead, and a start that lies in the future would refuse
+every request until the clock got there. An instance that receives `stale_timestamp` computes its offset from
 `relayTime` and retries once with a corrected time and a fresh nonce.
 
 After step 9 the relay records the week of contact for the instance (used for retention) and runs the
@@ -246,7 +251,8 @@ blocks promotion on that day and the next, so neither the day change nor a resta
 promoted while the last 7 days (today and the six days before, the same window as the operator's suspects
 list) show more than 20 rebinds, or more than 20 % invalid tokens over at least 10 sends. A `standard` instance whose device limit is the default 50
 is raised to 80 after 30 quiet days with more than 80 % of the limit in use. The operator can set a device
-limit from 1 to 150.
+limit from 1 to 150. On a day on which the relay finds its clock moved by anything but one day (see
+[Retention](#retention)), nothing is promoted or raised.
 
 ## Device binding
 
@@ -353,6 +359,8 @@ device token instead and answers `409`:
   per day. One instance therefore cannot use up the challenge of another, and an instance can wake a device
   at most once a day. Over either limit the answer is `409 binding_conflict` with `reason: challenge_quota`
   and no push is sent.
+- While Apple refuses the relay's key in the request's environment, no challenge is started and none is
+  counted; the answer is the same as in the next point.
 - When the challenge push cannot be queued, the token's and the instance's challenge counts are given back,
   the pending challenge is dropped, and the answer is `409 binding_conflict` with `reason: challenge_unsent`
   and `retryAfter` (about 1 minute).
@@ -624,8 +632,7 @@ Request-level checks, after request signing:
 | malformed body, unknown field anywhere, trailing data, empty `items` | `422 invalid_item` |
 | more than 50 items | `413 too_many_items` |
 | an operator pause for all classes covers the instance's tier | `503 maintenance` with `retryAfter` |
-| the relay stopped sending (provider token rejected) or the circuit breaker is open | `503 relay_misconfigured` |
-| Apple refused provider token updates in the last 20 minutes | `503 apns_unavailable` with `retryAfter` |
+| the relay stopped sending (provider token rejected in production, or in sandbox on a relay that serves only that) or the circuit breaker is open | `503 relay_misconfigured` |
 
 Otherwise the answer is `200` with one result per item, in item order:
 
@@ -739,10 +746,13 @@ with `retryAfter` about 30 s. Its send may still complete, and that result is th
 ## What the relay sends to Apple
 
 Every push is one HTTP/2 `POST` to `https://api.push.apple.com/3/device/<hex token>` (sandbox:
-`https://api.sandbox.push.apple.com`), using one shared client with at most four connections, a ping after
-two minutes without traffic (a connection whose ping is not answered within 15 s is closed), and one request in flight at a time until the first attempt ends, whatever its
-outcome (a warm-up, so that the first connection is set up once). Each request to Apple
-times out after 3 s and is never retried by the relay; the instance owns retries and deadlines.
+`https://api.sandbox.push.apple.com`), over one connection per host. The push that opens the connection is
+alone on it until Apple has answered, because Apple allows a single stream before it has seen a valid
+provider token; pushes that come meanwhile wait for that answer, or fail together with the push that opens
+the connection when there is none. After two minutes without traffic the connection gets a ping and is closed
+when that is not answered within 15 s. Each request to Apple times out after 3 s and is never sent twice by
+the relay; the instance owns retries and deadlines. Only a request that a closing connection refused before
+anything of it was sent goes to the next connection.
 
 Headers on every request:
 
@@ -891,7 +901,7 @@ reported as `other`.
 | 503 | `registration_paused` | registration | `retryAfter` |
 | 503 | `maintenance` | `POST /v1/push` | `retryAfter` |
 | 503 | `relay_misconfigured` | `POST /v1/push` | |
-| 503 | `apns_unavailable` | `POST /v1/push` | `retryAfter` |
+| 503 | `apns_unavailable` | `POST /v1/push`, only from relays up to 1.0.12; since then an item error only | `retryAfter` |
 | 500 | `internal` | any (an encoding failure, or a body that would exceed 65 536 bytes) | |
 
 Refusals without `retryAfter` (`relay_misconfigured`, `apns_rejected`, `storage_unavailable` on some
@@ -917,9 +927,9 @@ through its server. A missing timestamp, or one before 2015, counts as not stale
 | `400 BadDeviceToken`, `400 DeviceTokenNotForTopic` | `200 soft_invalid` with `reason` (liveactivity: `200 activity_gone`) | binding set to `soft_invalid`; a second such answer on a later day deletes it; counts against the invalid-token budget | yes |
 | any of the three above while the breaker is open or half-open | `503 relay_misconfigured` | nothing is deleted or marked; the invalid-token budget is still charged unless the binding is established (has had an accepted push) | no |
 | `429 TooManyRequests` | `429 device_quota`, scope `device`, retry about 1 h | this class is suspended for this device for 1 h | no |
-| `403 ExpiredProviderToken` | `503 apns_unavailable`, retry about 30 s | a provider token refresh is requested | no |
-| `403 InvalidProviderToken` | `503 relay_misconfigured` | the first rejection is recorded; it is forgotten once Apple accepts a push with a newer token. When the next renewed token is rejected as well, the relay stops sending to Apple until the operator resets it | no |
-| `429 TooManyProviderTokenUpdates` | `503 apns_unavailable`, retry about 20 min | every push request is refused with `503 apns_unavailable` for 20 minutes | no |
+| `403 ExpiredProviderToken` | `503 apns_unavailable`, retry about 30 s | the next newer provider token goes out at once; one is requested when the token has been in use for 21 minutes (see "Provider token") | no |
+| `403` for the provider token or its key: `InvalidProviderToken`, `MissingProviderToken`, `BadEnvironmentKeyIdInToken` (also spelled `BadEnvironmentKeyInToken`), `UnrelatedKeyIdInToken` | `503 relay_misconfigured` | the first rejection is recorded; it is forgotten once Apple accepts a push with a newer token. When the next renewed token is rejected as well, the relay stops sending to Apple until the operator resets it, or until the clock turns out to have been ahead: a rejected token dated later than now is no word about the key and is forgotten within a minute. This is counted per environment, because a key can be limited to one: on a relay that serves both, two rejections in a row in sandbox stop only sandbox items (`503 relay_misconfigured` per item), and in production the relay as a whole. After `UnrelatedKeyIdInToken` the next push opens a new connection | no |
+| `429 TooManyProviderTokenUpdates` | `503 apns_unavailable`, retry about 30 s | the next push goes out with the provider token Apple accepted before on the connection, when there is one that is at most 55 minutes old, and otherwise with the new one again; nothing is held back | no |
 | other `4xx` | `502 apns_rejected` with `reason` | nothing | yes |
 | `5xx`, timeout, connection error | `503 apns_unavailable`, retry about 30 s | nothing | no |
 | no provider token available | `503 apns_unavailable`, retry about 30 s | `/healthz` reports `down` | no |
@@ -970,9 +980,23 @@ fresh provider token (ES256 JWT) to a file the relay reads. The relay:
 
 - re-reads the file at most every 10 s,
 - uses a token only while its `iat` is at most 55 minutes old,
-- on `ExpiredProviderToken` asks for a refresh by touching a marker file; the signer honours that at most
-  every 20 minutes (Apple's limit on token updates),
+- keeps a token in use for 21 minutes from its first use on the connection, however new the one in the file
+  is, and then takes the one in the file with the next push,
+- goes on with the token on the next connection when a connection breaks within those 21 minutes,
+- opens a new connection for the next token when a token cannot stay for 21 minutes, because it got too old
+  or Apple called it expired or invalid,
+- goes on with the last token Apple accepted, for another 21 minutes and while it is young enough, when Apple
+  refuses a new one with `429 TooManyProviderTokenUpdates`,
+- on `ExpiredProviderToken` asks for a refresh by touching a marker file, but only once the token has been in
+  use for 21 minutes, because with a wrong clock Apple refuses every new token as well and each would cost a
+  new connection; the signer answers within 10 s,
 - never signs a provider token itself.
+
+Apple refuses a token whose `iat` is more than an hour old and "a new token more than once every 20 minutes on
+the same connection". It counts from the use of a token, not from its `iat`: when little is sent, a token can
+be used for the first time shortly before the signer writes the next one. The 21 minutes above are the only
+rule for when Apple sees a new token. The signer renews every 30 minutes by the wall clock, whatever is sent, so a token is at
+most 30 minutes old at its first use and leaves at 52 minutes at the latest, without a new connection.
 
 With no usable token every send ends in `apns_unavailable` and `/healthz` reports `down`.
 
@@ -1108,6 +1132,7 @@ afresh for the rest of the day.
 | `/v1/push` body | 128 KiB, declared in `Content-Length` |
 | other bodies | 4 KiB |
 | request bodies in flight, all connections | 32 MiB |
+| arrays and objects open at once in a body | 16; a deeper body is malformed (the deepest valid one has 5) |
 | HTTP/2 streams per connection | 16 |
 | response body | at most 65 536 bytes; clients refuse more than 262 144 |
 | items per push request | 50 |
@@ -1386,6 +1411,12 @@ already exists are skipped.
 | idempotency entries | the item's lifetime after clamping, at least 10 minutes |
 
 Suspended and revoked instances are not removed by the idle rules. Retention runs once a day.
+
+The days are those of the relay's calendar, counted while it runs. When its clock has moved by more or less
+than one day since the last daily run, because the clock was wrong or the relay was off for longer, the
+retention stays at the day it had reached and gains one day per daily run until it is back at the current day.
+A wrong clock therefore deletes nothing, and after an outage a deletion can come later than the table says, by
+at most the length of the outage. The day in the registry export is that same day.
 
 ## Usage aggregates
 

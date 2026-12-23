@@ -25,12 +25,18 @@ func TestClassify(t *testing.T) {
 		{400, "BadDeviceToken", SoftInvalid}, {400, "DeviceTokenNotForTopic", SoftInvalid},
 		{400, "BadTopic", Rejected}, {400, "PayloadTooLarge", Rejected}, {413, "PayloadTooLarge", Rejected},
 		{403, "ExpiredProviderToken", ProviderExpired}, {403, "InvalidProviderToken", ProviderInvalid},
+		{403, "MissingProviderToken", ProviderInvalid}, {403, "BadEnvironmentKeyIdInToken", ProviderInvalid},
+		{403, "BadEnvironmentKeyInToken", ProviderInvalid}, {403, "UnrelatedKeyIdInToken", ProviderInvalid},
+		{403, "BadCertificate", Rejected}, {403, "Forbidden", Rejected},
 		{429, "TooManyProviderTokenUpdates", ProviderTooMany}, {429, "TooManyRequests", DeviceThrottled},
 		{500, "InternalServerError", Unavailable}, {503, "ServiceUnavailable", Unavailable},
 	}
 	for _, c := range cases {
 		if got := Classify(c.status, c.reason); got != c.want {
 			t.Errorf("%d %s: %s, want %s", c.status, c.reason, got, c.want)
+		}
+		if c.reason != "" && !knownReasons[c.reason] {
+			t.Errorf("%s is not a known reason and would be reported as other", c.reason)
 		}
 	}
 	// Only 410 is final: nothing else maps to Unregistered.
@@ -70,19 +76,6 @@ type fixedTokens struct{}
 
 func (fixedTokens) Token() (string, int64, bool) { return "h.c.s", 1, true }
 func (fixedTokens) RequestRefresh()              {}
-
-// TestWarmUpEndsAfterFirstAttempt: when Apple cannot be reached at start, the one-at-a-time warm-up must
-// end after the first attempt, or every sender would queue behind one lock for the full timeout.
-func TestWarmUpEndsAfterFirstAttempt(t *testing.T) {
-	c := &Client{HTTP: NewHTTPClient(nil), BaseURL: "https://127.0.0.1:1", Topic: "t", Tokens: fixedTokens{}}
-	res := c.Send(context.Background(), &Push{Token: []byte{1}, Payload: []byte("{}"), Expiration: time.Now()})
-	if res.Outcome != Unavailable {
-		t.Fatalf("outcome %s", res.Outcome)
-	}
-	if !c.warm.Load() {
-		t.Fatal("warm-up still active after a failed first attempt")
-	}
-}
 
 // TestPriorities: alert 10; silent and challenge 5; a Live Activity 10 only when urgent.
 func TestPriorities(t *testing.T) {
@@ -148,7 +141,7 @@ func TestSendReadsTimestampAndUniqueID(t *testing.T) {
 	defer srv.Close()
 	pool := x509.NewCertPool()
 	pool.AddCert(srv.Certificate())
-	c := &Client{HTTP: NewHTTPClient(&tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}), BaseURL: srv.URL, Topic: "t", Tokens: fixedTokens{}}
+	c := &Client{Transport: NewTransport(&tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}), BaseURL: srv.URL, Topic: "t", Tokens: fixedTokens{}}
 	send := func(a answer) Result {
 		next = a
 		return c.Send(context.Background(), &Push{Token: []byte{1}, Payload: []byte("{}"), Expiration: time.Now()})

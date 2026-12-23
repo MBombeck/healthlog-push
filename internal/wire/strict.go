@@ -7,16 +7,22 @@ import (
 	"strings"
 )
 
+// maxNesting is how many arrays and objects may be open at once in a body. The deepest body the relay takes,
+// a push item with an activity statement, has five.
+const maxNesting = 16
+
 // exactKeys walks the JSON in b against the type of v and refuses what encoding/json would quietly accept:
 // a key that matches a field only case-insensitively ("Token" for "token") and a key that appears twice in
 // one object (where the last one would win). Together with DisallowUnknownFields this makes every body
-// parse exactly one way.
+// parse exactly one way. It also refuses a body nested deeper than maxNesting: it runs first and recurses
+// once per level, so the depth of a request must not decide how much stack it takes.
 func exactKeys(b []byte, v any) error {
 	dec := json.NewDecoder(bytes.NewReader(b))
-	return walkJSON(dec, reflect.TypeOf(v))
+	return walkJSON(dec, reflect.TypeOf(v), maxNesting)
 }
 
-func walkJSON(dec *json.Decoder, t reflect.Type) error {
+// walkJSON checks one value; room is how many further levels it may open.
+func walkJSON(dec *json.Decoder, t reflect.Type, room int) error {
 	for t != nil && t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
@@ -28,6 +34,9 @@ func walkJSON(dec *json.Decoder, t reflect.Type) error {
 	if !ok {
 		return nil // a scalar
 	}
+	if room == 0 {
+		return ErrInvalid
+	}
 	switch d {
 	case '[':
 		var elem reflect.Type
@@ -35,7 +44,7 @@ func walkJSON(dec *json.Decoder, t reflect.Type) error {
 			elem = t.Elem()
 		}
 		for dec.More() {
-			if err := walkJSON(dec, elem); err != nil {
+			if err := walkJSON(dec, elem, room-1); err != nil {
 				return err
 			}
 		}
@@ -53,7 +62,7 @@ func walkJSON(dec *json.Decoder, t reflect.Type) error {
 			if fields != nil && !known {
 				return ErrInvalid
 			}
-			if err := walkJSON(dec, ft); err != nil {
+			if err := walkJSON(dec, ft, room-1); err != nil {
 				return err
 			}
 		}

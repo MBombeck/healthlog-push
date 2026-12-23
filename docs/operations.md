@@ -295,8 +295,8 @@ docker compose exec relay /healthlog-push admin export
 
 `open` forces the token-failure breaker open (no deletions, no marks, pushes refused with `503
 relay_misconfigured`), `close` closes it and clears its window, `reset-apns` clears the "APNs key rejected"
-stop and the 20-minute pause after `TooManyProviderTokenUpdates`. Use `close` and `reset-apns` only after the
-cause is fixed. `reset-apns` also sets the gauge `hlp_apns_misconfigured` back to 0.
+stop. Use `close` and `reset-apns` only after the cause is fixed. `reset-apns` also sets the gauge
+`hlp_apns_misconfigured` back to 0.
 
 ```sh
 docker compose exec relay /healthlog-push admin breaker open
@@ -468,7 +468,7 @@ table does not list, or when the table names a log line the code does not write.
 | `hlp_wallet_cert_days_left` below 30 | the Pass Type ID certificate expires within a month (at fewer than 7 days Wallet stops signing) | renew it ([key-ceremony.md](key-ceremony.md#wallet-pass-certificate)) |
 | `hlp_wallet_cert_days_left` at -1, log `wallet.unreachable` | the wallet process does not answer; the relay logs it once per outage | `docker compose ps wallet` and the `wallet.*` log lines |
 | `/healthz` `status` `down` for more than a few minutes | no fresh provider token, or Apple rejected the key | check `docker compose ps signer` and the `signer.*` log lines; check key id, team id, topic and whether the key was revoked |
-| `hlp_apns_misconfigured == 1`, log `apns.provider_token_rejected` | a renewed provider token was rejected; the relay stopped sending | fix the key or the ids, then restart or `admin breaker reset-apns` |
+| `hlp_apns_misconfigured == 1`, log `apns.provider_token_rejected` | a renewed provider token was rejected too: Apple refuses the key, the team or the key's environment (`reason` of `hlp_apns_rejections_total` says which); the relay stopped sending. With `state` `stopped_sandbox` only sandbox items are refused and `/healthz` stays `ok`; the gauge is 1 then as well | compare `date -u` on the host with the real time first: with a clock that was ahead the stop ends by itself within a minute once it is right. Otherwise fix the key or the ids, then restart or `admin breaker reset-apns` |
 | `hlp_breaker_open == 1`, log `breaker.opened` | more than 30 % of at least 20 sends to established bindings (bindings that had a push accepted) failed with token errors, from at least three instances | look for a wrong topic, environment or key, or a bad image; roll back if a deploy preceded it; do not close by hand before the cause is fixed |
 | `hlp_db_writable == 0`, log `store.write_failed` or `store.check_failed` | the store cannot be written; pushes continue, bindings and registrations are refused | check disk space and the file; the flag clears on the next successful write; see [Restore](#restore) |
 | log `store.damaged_moved_aside`, `store.imported_export` | the relay started from a damaged database and restored the registry | expected after damage; watch registrations during the recovery window |
@@ -480,13 +480,15 @@ table does not list, or when the table names a log line the code does not write.
 | rising `hlp_registrations_total{result="limited"}` | registrations hit the per-address or global caps | abuse runbook; consider `admin registration invite` |
 | rising `hlp_auth_failures_total{reason="bad_signature"}` | requests with wrong signatures (counted at most at the rate of the per-instance `badSignatureBurst` bucket; nobody is refused because of it) | usually a misconfigured instance; sustained growth may be probing |
 | rising `hlp_body_budget_refused_total` | the 32 MiB budget for request bodies in flight was full; requests got `503 overloaded` | a body flood; check `hlp_connections_rejected_total` and the cloud firewall |
+| rising `hlp_nonce_store_refused_total` | the store of the last ten minutes' nonces was full (2000 of one instance or 200,000 of all); signed requests got `503 overloaded` | it empties by itself within ten minutes; if it stays, many instances send at their request limit at once: abuse runbook, consider `admin registration invite` |
 | rising `hlp_queue_dropped_total` or `hlp_push_total{result="queue_full"}` | the send queue refuses work | capacity or a slow Apple connection |
 | rising `hlp_connections_rejected_total` | connection caps reached | connection flood; the cloud firewall is the next lever |
 | jump in `hlp_http_errors_total` | the HTTP server discarded error lines (often TLS scans) | informational |
-| high share of `hlp_apns_rejections_total` against `hlp_apns_requests_total` | Apple refuses requests; `reason` says why (`BadTopic`, `BadDeviceToken`, `other`, ...) | check the topic, environment and recent deploys; token reasons alone are usually stale devices |
+| high share of `hlp_apns_rejections_total` against `hlp_apns_requests_total` | Apple refuses requests; `reason` says why (`BadTopic`, `BadDeviceToken`, `other`, ...) | check the topic, environment and recent deploys; token reasons alone are usually stale devices. `TooManyProviderTokenUpdates` stops nothing and should not occur at all on a relay that has been up for an hour; if it keeps coming, look for a second sender with the same key |
 | rising `hlp_delivery_latency_seconds` above the 1 s bucket, a 95th percentile above 5 s over 15 minutes with at least 20 sends, or `hlp_queue_depth` staying above zero | sends to Apple are slow and the queue builds up | Apple's status, the host's egress, `hlp_queue_dropped_total` |
 | rising `hlp_silent_budget_refused_total{kind="sync"}` | instances send more background pushes than the device budgets allow | an instance flooding silent pushes; the budgets work as intended |
 | rising `hlp_rate_limited_total{surface}` or `hlp_registrations_rejected_total{reason}` | a limit refuses requests; the surface or reason says which | abuse runbook; `bad_signature` and `no_invite` are usually misconfigured servers |
+| log `relay.clock_jumped` (`value`: by how many days) | the clock moved by anything but one day since the last daily run: it was wrong, or the relay was off for longer than a day, or it is back on this version after days on 1.0.12 or older. Nothing is deleted for it; the retention waits and catches up one day per daily run | compare `date -u` on the host with the real time and check its time synchronisation; after a planned outage or a rollback nothing is to do. Nor is a restart needed once the clock is right |
 | log `export.failed` | the daily export was not written | check `/export` permissions and space; the export is your only backup |
 | log `relay.listener_failed` (`state` `public`, `metrics` or `admin`) | a listener of the relay stopped; the relay exits and the restart policy starts it again | if it repeats, check the port, the admin socket path and the host's file descriptors |
 | log `relay.wallet_tunnel_failed` | the byte tunnel from the wallet process to Apple stopped; pass update pushes fail until the relay restarts | restart the relay; check the `wallet-sock` volume |

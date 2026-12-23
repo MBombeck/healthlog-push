@@ -255,7 +255,7 @@ HTTP/1.1 201 Created
   key goes ahead.
 - `reason` is `challenge_quota` when this instance already challenged the token today or used its 20 for
   the day (one challenge per token, instance and day), and `challenge_unsent` (with `retryAfter`) when the
-  challenge push could not be queued; the quota is then given back.
+  challenge push could not be queued or Apple refuses the relay's key; the quota is then not used.
 - Refusals: `403 binding_refused` (bad device signature, statement for another instance, `seq` not higher,
   pair or token blocked), `422 env_unsupported`, `429 binding_quota` with limits,
   `503 storage_unavailable`.
@@ -453,9 +453,10 @@ refilling 10 per hour, `429 device_quota`, scope `device`).
 ### POST /v1/push
 
 Up to 50 items. The answer is `200` with one result per item, in request order, unless the whole batch is
-refused (`503 maintenance`, `503 relay_misconfigured`, `503 apns_unavailable`, `413 too_many_items`,
-`422 invalid_item` for an unparseable body). The relay waits at most 8 seconds for Apple; a result that
-is there by then is reported as it is, items still open return `503 apns_unavailable` with a retry hint.
+refused (`503 maintenance`, `503 relay_misconfigured`, `413 too_many_items`, `422 invalid_item` for an
+unparseable body; relays up to 1.0.12 also `503 apns_unavailable`). The relay waits at most 8 seconds for
+Apple; a result that is there by then is reported as it is, items still open return `503 apns_unavailable`
+with a retry hint.
 
 | Field | Rules |
 |---|---|

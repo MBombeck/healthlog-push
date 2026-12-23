@@ -32,7 +32,7 @@ func (r *Relay) Stats() Stats {
 	now := r.cfg.Now()
 	s := Stats{Instances: map[string]int{}, Bindings: map[string]int{}, Queue: r.q.Len(), Breaker: r.breaker.State(now),
 		DBWritable: r.dbWritable, Registration: r.control.Registration, Pauses: r.control.Pauses, Notice: r.currentNotice(now),
-		GlobalLimit: r.globalLimit(), APNsMisconfigured: r.misconfigured}
+		GlobalLimit: r.globalLimit(), APNsMisconfigured: r.misconfiguredLocked()}
 	for _, in := range r.instances {
 		s.Instances[in.rec.Tier]++
 	}
@@ -75,7 +75,11 @@ func (r *Relay) ExportNow() error {
 	if r.cfg.ExportDir == "" {
 		return errors.New("no export directory configured")
 	}
-	ex, err := r.st.BuildExport(r.cfg.Host, store.Day(r.cfg.Now()))
+	// The retention's day, so that a wrong clock leaves no block out of the export.
+	r.mu.Lock()
+	day := r.retentionDayLocked(store.Day(r.cfg.Now()))
+	r.mu.Unlock()
+	ex, err := r.st.BuildExport(r.cfg.Host, day)
 	if err != nil {
 		return err
 	}

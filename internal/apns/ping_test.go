@@ -2,12 +2,8 @@ package apns
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"io"
 	"net"
-	"net/http"
-	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -65,31 +61,18 @@ func newStallProxy(t *testing.T, target string) *stallProxy {
 	return p
 }
 
-func pingTestClient(t *testing.T) (*http.Client, *stallProxy) {
-	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
-	srv.EnableHTTP2 = true
-	srv.StartTLS()
-	t.Cleanup(srv.Close)
-	pool := x509.NewCertPool()
-	pool.AddCert(srv.Certificate())
+func pingTestClient(t *testing.T) (*Client, *stallProxy) {
+	srv := newConnServer(t, 0, nil)
 	p := newStallProxy(t, srv.Listener.Addr().String())
-	c := newHTTPClient(&tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}, 100*time.Millisecond, 100*time.Millisecond)
-	t.Cleanup(c.CloseIdleConnections)
+	c := srv.client()
+	c.Transport, c.BaseURL = newTransport(testRoots(srv.Server), 100*time.Millisecond, 100*time.Millisecond), "https://"+p.ln.Addr().String()
 	return c, p
 }
 
-func get(t *testing.T, c *http.Client, addr string) {
+func pushThrough(t *testing.T, c *Client) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+addr+"/", http.NoBody)
-	resp, err := c.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = resp.Body.Close()
-	if resp.ProtoMajor != 2 || resp.StatusCode != http.StatusOK {
-		t.Fatalf("got %s %d", resp.Proto, resp.StatusCode)
+	if r := c.Send(context.Background(), somePush()); r.Outcome != Accepted {
+		t.Fatalf("send: %+v", r)
 	}
 }
 
@@ -97,8 +80,7 @@ func get(t *testing.T, c *http.Client, addr string) {
 // and the next request opens a new one instead of waiting on the dead one.
 func TestUnansweredPingDropsConnection(t *testing.T) {
 	c, p := pingTestClient(t)
-	addr := p.ln.Addr().String()
-	get(t, c, addr)
+	pushThrough(t, c)
 	p.frozen.Store(true)
 	deadline := time.Now().Add(3 * time.Second)
 	for p.closed.Load() == 0 {
@@ -108,7 +90,7 @@ func TestUnansweredPingDropsConnection(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	p.frozen.Store(false)
-	get(t, c, addr)
+	pushThrough(t, c)
 	if n := p.opened.Load(); n != 2 {
 		t.Fatalf("%d connections opened, want 2", n)
 	}
@@ -117,21 +99,16 @@ func TestUnansweredPingDropsConnection(t *testing.T) {
 // TestAnsweredPingKeepsConnection: a healthy idle connection answers its PINGs and is reused.
 func TestAnsweredPingKeepsConnection(t *testing.T) {
 	c, p := pingTestClient(t)
-	addr := p.ln.Addr().String()
-	get(t, c, addr)
+	pushThrough(t, c)
 	time.Sleep(600 * time.Millisecond) // several ping intervals
-	get(t, c, addr)
+	pushThrough(t, c)
 	if o, cl := p.opened.Load(), p.closed.Load(); o != 1 || cl != 0 {
 		t.Fatalf("opened %d, closed %d; want the one connection kept", o, cl)
 	}
 }
 
-func TestSharedClientPingSettings(t *testing.T) {
-	tr, ok := NewHTTPClient(nil).Transport.(*http.Transport)
-	if !ok {
-		t.Fatal("transport is not *http.Transport")
-	}
-	h2 := tr.HTTP2
+func TestPingSettings(t *testing.T) {
+	h2 := NewTransport(nil).HTTP2
 	if h2.SendPingTimeout != PingAfterIdle || h2.PingTimeout != PingTimeout {
 		t.Fatalf("ping after %v, timeout %v", h2.SendPingTimeout, h2.PingTimeout)
 	}

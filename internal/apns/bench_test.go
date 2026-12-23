@@ -24,9 +24,7 @@ func BenchmarkSend(b *testing.B) {
 	defer srv.Close()
 	pool := x509.NewCertPool()
 	pool.AddCert(srv.Certificate())
-	hc := NewHTTPClient(&tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12})
-	defer hc.CloseIdleConnections()
-	c := &Client{HTTP: hc, BaseURL: srv.URL, Topic: "dev.example.app", Tokens: fixedTokens{}, OnConn: func(bool) {}}
+	c := &Client{Transport: NewTransport(&tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}), BaseURL: srv.URL, Topic: "dev.example.app", Tokens: fixedTokens{}, OnConn: func(bool) {}}
 	env := make([]byte, 1100)
 	push := &Push{Token: make([]byte, 32), Payload: AlertPayload(env), Expiration: time.Now().Add(time.Hour), Collapse: "CCCCCCCCCCCCCCCCCCCCCC"}
 	b.Run("serial", func(b *testing.B) {

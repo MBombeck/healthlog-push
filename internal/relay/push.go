@@ -135,11 +135,8 @@ func (r *Relay) requestGateLocked(s *instState, now time.Time) (*errBody, int) {
 	if p, d := r.paused("all", s.rec.Tier, now); p {
 		return &errBody{Error: "maintenance", RetryAfter: jitter(d)}, http.StatusServiceUnavailable
 	}
-	if r.misconfigured || r.breaker.State(now) == BreakerOpen {
+	if r.misconfiguredLocked() || r.breaker.State(now) == BreakerOpen {
 		return &errBody{Error: "relay_misconfigured"}, http.StatusServiceUnavailable
-	}
-	if now.Before(r.tooManyUntil) {
-		return &errBody{Error: "apns_unavailable", RetryAfter: jitter(r.tooManyUntil.Sub(now))}, http.StatusServiceUnavailable
 	}
 	return nil, 0
 }
@@ -170,6 +167,9 @@ func (r *Relay) admitLocked(s *instState, p *wire.PushItem, now time.Time) (Item
 	}
 	if b.Env != it.Env {
 		return r.refused(it, http.StatusUnprocessableEntity, "invalid_item"), nil
+	}
+	if r.provider[it.Env].stopped {
+		return r.refused(it, http.StatusServiceUnavailable, "relay_misconfigured"), nil
 	}
 	ch, res := r.limitsLocked(s, b, m, it, now)
 	if ch == nil {

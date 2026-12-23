@@ -13,6 +13,7 @@ func FuzzParseRegistration(f *testing.F) {
 	now := int64(1795000000)
 	f.Add(regBody(testInst, testHost, now))
 	f.Add([]byte(`{"publicKey":"","time":0,"proof":""}`))
+	f.Add(nested("publicKey", 2000, false))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		reg, err := ParseRegistration(b, testHost, now)
 		if err == nil && len(reg.PublicKey) != 32 {
@@ -43,6 +44,7 @@ func FuzzPushItems(f *testing.F) {
 	f.Add([]byte(`{"items":[{"ref":"r","token":"` + hex.EncodeToString(tok(1)) + `","env":"production","class":"liveactivity","ttlSeconds":60,` +
 		`"activity":{"event":"update","token":"` + hex.EncodeToString(tok(2)) + `","bindingKey":"","statement":{},"signature":"",` +
 		`"state":{"status":"due","countdownTarget":0,"isOverdue":false,"confirmed":false,"pendingConfirm":false,"timeFormatRaw":"AUTO"}}}]}`))
+	f.Add(nested("items", 2000, true))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		pb, err := ParsePushBody(b)
 		if err != nil {

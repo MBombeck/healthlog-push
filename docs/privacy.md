@@ -1,6 +1,6 @@
 # Privacy notice of the HealthLog push relay
 
-Version 1.4, 2026-11-24 (consent text version `2026-11-21`). Served by the relay itself at https://push.healthlog.dev/privacy; this text is the
+Version 1.5, 2026-12-23 (consent text version `2026-11-21`). Served by the relay itself at https://push.healthlog.dev/privacy; this text is the
 authoritative one. Earlier versions are kept in the source repository
 (https://github.com/MBombeck/healthlog-push, file internal/notice/privacy.md).
 
@@ -95,7 +95,9 @@ devices at that moment. The relay is designed to keep as little of this as possi
 
 ## 5. What the relay stores, and for how long
 
-All times in the relay's database are day or week numbers (UTC), never a time of day.
+All times in the relay's database are day or week numbers (UTC), never a time of day. The relay deletes once a
+day and counts the days it was running: after an outage, or when its clock was wrong, a deletion can come later
+than stated here, by at most the length of the outage.
 
 - Device binding: the HMAC of your device token (keyed with a secret of the relay), the instance id of your
   server, a SHA-256 hash of the binding key your app created, a sequence number, the APNs environment, the

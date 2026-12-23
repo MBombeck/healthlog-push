@@ -96,6 +96,7 @@ The operator's monitoring keeps the scraped values for **6 months**, then delete
 | `hlp_invalid_budget_exceeded_total` | times an instance exceeded its invalid-token budget | none | an abuse alarm; which instance it was is only in the admin socket | every 5 min |
 | `hlp_requests_total` | HTTP responses | `status` (2xx, 4xx, 5xx) | error rates | live |
 | `hlp_body_budget_refused_total` | requests refused because the budget for request bodies in flight was full | none | flood detection | every 5 min |
+| `hlp_nonce_store_refused_total` | signed requests refused because the store of the last ten minutes' nonces was full | none | flood detection | every 5 min |
 | `hlp_connections_rejected_total` | connections refused at the connection caps | none | flood detection | every 5 min |
 | `hlp_http_errors_total` | error lines of the HTTP server, discarded because they carry addresses | none | noticing TLS scans without logging addresses | every 5 min |
 | `hlp_breaker_open` | 1 while the token-failure breaker is open or half-open | none | an alarm | live |

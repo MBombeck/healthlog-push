@@ -52,7 +52,7 @@ func (r *Relay) Health() (HealthStatus, bool) {
 	// third parties (instances sending traffic or reporting receipts), so they are shown but never turn the
 	// status.
 	switch {
-	case r.misconfigured || (r.cfg.ProviderTokenOK != nil && !r.cfg.ProviderTokenOK()):
+	case r.misconfiguredLocked() || (r.cfg.ProviderTokenOK != nil && !r.cfg.ProviderTokenOK()):
 		h.Status = "down"
 	case !h.DBWritable:
 		h.Status = "degraded"

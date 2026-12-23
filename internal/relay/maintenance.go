@@ -86,7 +86,9 @@ func (r *Relay) Run(ctx context.Context) {
 func (r *Relay) Tick() {
 	r.mu.Lock()
 	r.flushLocked()
-	now := r.cfg.Now()
+	now := r.nowLocked()
+	r.expireNoncesLocked(now)
+	r.forgetFutureFaultsLocked(now)
 	for ch, pc := range r.conflicts {
 		if now.After(pc.expires) {
 			delete(r.conflicts, ch)
@@ -180,9 +182,11 @@ func (r *Relay) Daily() {
 		r.lastDay = today
 	}
 	r.flushLocked()
-	removed := r.pruneBindingsLocked(today)
-	r.pruneInstancesLocked(today)
-	if err := r.st.Prune(today); err != nil {
+	steady := r.moveRetentionLocked(today)
+	day := r.retentionDayLocked(today)
+	removed := r.pruneBindingsLocked(day)
+	r.pruneInstancesLocked(day, today, steady)
+	if err := r.st.Prune(day); err != nil {
 		r.setDBError(err)
 	}
 	if err := r.st.Check(); err != nil {
@@ -202,12 +206,12 @@ func (r *Relay) Daily() {
 }
 
 // pruneBindingsLocked removes bindings without a push for BindingIdleWeeks and provisional bindings older
-// than ProvisionalDays, and returns how many it removed.
-func (r *Relay) pruneBindingsLocked(today int) int {
-	thisWeek := store.Week(today)
+// than ProvisionalDays, counted to day, and returns how many it removed.
+func (r *Relay) pruneBindingsLocked(day int) int {
+	thisWeek := store.Week(day)
 	var stale [][]byte
 	for m, b := range r.bindings {
-		if b.LastUsedWeek < thisWeek-store.BindingIdleWeeks || (b.State == store.StateProvisional && today-b.BoundDay > store.ProvisionalDays) {
+		if b.LastUsedWeek < thisWeek-store.BindingIdleWeeks || (b.State == store.StateProvisional && day-b.BoundDay > store.ProvisionalDays) {
 			stale = append(stale, []byte(m))
 		}
 	}
@@ -222,14 +226,15 @@ func (r *Relay) pruneBindingsLocked(today int) int {
 }
 
 // pruneInstancesLocked removes suspended and revoked records after the block retention, idle instances and
-// silent instances that never delivered, and runs the promotion rules for the rest.
-func (r *Relay) pruneInstancesLocked(today int) {
-	thisWeek := store.Week(today)
+// silent instances that never delivered, counted to day. For the rest it runs the promotion rules, which count
+// to today, when promote is set.
+func (r *Relay) pruneInstancesLocked(day, today int, promote bool) {
+	thisWeek := store.Week(day)
 	for id, s := range r.instances {
 		in := s.rec
 		if in.Tier == store.TierRevoked || in.Tier == store.TierSuspended {
 			// Kept for the block retention (12 months), then removed with its bindings.
-			if today-in.ReasonDay > store.RetainBlocks && r.persist(r.st.DeleteInstance(id)) {
+			if day-in.ReasonDay > store.RetainBlocks && r.persist(r.st.DeleteInstance(id)) {
 				r.dropInstanceLocked(id)
 			}
 			continue
@@ -238,15 +243,17 @@ func (r *Relay) pruneInstancesLocked(today int) {
 		// An instance that never delivered goes once it has also been silent for UndeliveredInstDays, counted
 		// in whole weeks: one that keeps checking in (a status call, a registration, a push of any outcome) is
 		// waiting for its first device, not abandoned.
-		never := in.FirstDeliveryDay == 0 && today-in.CreatedDay > store.UndeliveredInstDays &&
-			in.LastSeenWeek < store.Week(today-store.UndeliveredInstDays)
+		never := in.FirstDeliveryDay == 0 && day-in.CreatedDay > store.UndeliveredInstDays &&
+			in.LastSeenWeek < store.Week(day-store.UndeliveredInstDays)
 		if idle || never {
 			if r.persist(r.st.DeleteInstance(id)) {
 				r.dropInstanceLocked(id)
 			}
 			continue
 		}
-		r.promoteLocked(s, today)
+		if promote {
+			r.promoteLocked(s, today)
+		}
 	}
 }
 

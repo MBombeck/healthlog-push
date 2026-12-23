@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/MBombeck/healthlog-push/internal/wire"
 )
@@ -65,8 +66,9 @@ func TestJWTShape(t *testing.T) {
 	}
 }
 
-// TestRenewalTiming: a token every 30 minutes, a refresh request honored only 20 minutes after the last
-// token (one renewal, never a burst), and the marker counts only when touched after the last token.
+// TestRenewalTiming: a token every 30 minutes, and one more for every refresh request, at the next step. A
+// request is answered once: the marker counts only when it was touched after the last token, and a marker
+// from the future does not count. How often Apple sees a new token is not decided here.
 func TestRenewalTiming(t *testing.T) {
 	dir, rdir := t.TempDir(), t.TempDir()
 	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
@@ -82,21 +84,25 @@ func TestRenewalTiming(t *testing.T) {
 		t.Fatal("no first token")
 	}
 	now = now.Add(10 * time.Minute)
+	if step() {
+		t.Fatal("renewed after 10 minutes without a request")
+	}
 	marker := filepath.Join(rdir, RefreshMarker)
 	_ = os.WriteFile(marker, nil, 0o600)
 	_ = os.Chtimes(marker, now, now)
-	if step() {
-		t.Fatal("refresh honored 10 minutes after the last token")
-	}
-	now = now.Add(11 * time.Minute)
+	now = now.Add(PollInterval)
 	if !step() {
-		t.Fatal("refresh not honored after 21 minutes")
+		t.Fatal("refresh request not answered at the next step")
 	}
-	now = now.Add(21 * time.Minute)
+	now = now.Add(29 * time.Minute)
 	if step() {
-		t.Fatal("old marker triggered a second refresh")
+		t.Fatal("an answered request triggered a second renewal")
 	}
-	now = now.Add(10 * time.Minute)
+	_ = os.Chtimes(marker, now.Add(time.Hour), now.Add(time.Hour))
+	if step() {
+		t.Fatal("a marker from the future triggered a renewal")
+	}
+	now = now.Add(time.Minute)
 	if !step() {
 		t.Fatal("no renewal after 30 minutes")
 	}
@@ -114,6 +120,31 @@ func TestRenewalTiming(t *testing.T) {
 	}
 }
 
+// TestTokenFromTheFutureIsReplaced: a token written while the clock was ahead is refused by Apple and never
+// gets due by its age. Once the clock is right, the running signer and one that starts then both write a new
+// one at the next step.
+func TestTokenFromTheFutureIsReplaced(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for _, restart := range []bool{false, true} {
+		clk := now.Add(98 * 24 * time.Hour)
+		s := &Signer{Key: testKey(t), KeyID: "K", TeamID: "T", Dir: t.TempDir(), Now: func() time.Time { return clk }}
+		if w, err := s.Step(); !w || err != nil {
+			t.Fatal("no first token", err)
+		}
+		clk = now
+		if restart {
+			s = &Signer{Key: s.Key, KeyID: "K", TeamID: "T", Dir: s.Dir, Now: s.Now}
+		}
+		if w, err := s.Step(); !w || err != nil {
+			t.Fatalf("restart %v: a token 98 days ahead was kept (%v)", restart, err)
+		}
+		clk = now.Add(PollInterval)
+		if w, _ := s.Step(); w {
+			t.Fatalf("restart %v: renewed again right after", restart)
+		}
+	}
+}
+
 // verifyJWT checks an ES256 token against a public key.
 func verifyJWT(pub *ecdsa.PublicKey, jwt string) bool {
 	i := strings.LastIndexByte(jwt, '.')
@@ -126,4 +157,39 @@ func verifyJWT(pub *ecdsa.PublicKey, jwt string) bool {
 	}
 	sum := sha256.Sum256([]byte(jwt[:i]))
 	return ecdsa.Verify(pub, sum[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:]))
+}
+
+// wallStep returns the reading of a clock that was set by d at t: the wall clock moves, the monotonic one,
+// which a time.Time from time.Now carries along, does not. The time package offers no way to build one.
+func wallStep(t *testing.T, at time.Time, d time.Duration) time.Time {
+	u := at.Add(d)
+	(*struct {
+		wall uint64
+		ext  int64
+		loc  *time.Location
+	})(unsafe.Pointer(&u)).ext -= int64(d)
+	if u.Sub(at) != 0 || u.Round(0).Sub(at.Round(0)) != d {
+		t.Fatalf("time.Time is laid out differently: %v, %v", u.Sub(at), u.Round(0).Sub(at.Round(0)))
+	}
+	return u
+}
+
+// TestTokenAgeFollowsTheWallClock: when a clock that was behind is set right, or a suspended host wakes up, the
+// token has aged although the process saw no time pass. Relay and Apple go by its date, so the signer has to
+// as well: it renews at the next step and not up to 30 minutes later.
+func TestTokenAgeFollowsTheWallClock(t *testing.T) {
+	for _, d := range []time.Duration{2 * time.Hour, -2 * time.Hour} {
+		clk := time.Now()
+		s := &Signer{Key: testKey(t), KeyID: "K", TeamID: "T", Dir: t.TempDir(), Now: func() time.Time { return clk }}
+		if w, err := s.Step(); !w || err != nil {
+			t.Fatal("no first token", err)
+		}
+		clk = wallStep(t, clk, d)
+		if w, err := s.Step(); !w || err != nil {
+			t.Fatalf("clock set by %v: the token was kept (%v)", d, err)
+		}
+		if w, _ := s.Step(); w {
+			t.Fatalf("clock set by %v: renewed twice", d)
+		}
+	}
 }
