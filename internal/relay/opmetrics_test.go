@@ -17,6 +17,7 @@ import (
 	"github.com/MBombeck/healthlog-push/internal/apns"
 	"github.com/MBombeck/healthlog-push/internal/limits"
 	"github.com/MBombeck/healthlog-push/internal/wire"
+	"github.com/MBombeck/healthlog-push/keys"
 )
 
 // live renders the registry as it is now, the population gauges included, so a test sees each change.
@@ -267,7 +268,7 @@ func labelValues() map[string][]string {
 		"answer":     {"replayed", "joined"},
 		"priority":   {"5", "10"},
 		"why":        activityRefusals,
-		"slot":       identitySlots,
+		"slot":       keys.Slots,
 		"surface":    rateSurfaces,
 		"connection": {connNew, connReused},
 		"le":         {"0.05", "0.1", "0.15", "0.25", "0.5", "1", "2.5", "5", "10", "+Inf"},

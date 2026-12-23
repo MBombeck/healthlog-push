@@ -110,12 +110,17 @@ func (r *Relay) admitBatch(s *instState, id string, pb *wire.PushBody, now time.
 // collectResults waits, within pushWait for the whole batch, for every item that went to the queue and
 // fills its result; an item still open at the deadline is answered as apns_unavailable.
 func (r *Relay) collectResults(pb *wire.PushBody, entries []*idemEntry, results []ItemResult) {
-	deadline := time.NewTimer(pushWait)
-	defer deadline.Stop()
+	ctx, cancel := context.WithTimeout(context.Background(), pushWait)
+	defer cancel()
 	for i, ent := range entries {
 		if ent == nil {
 			continue
 		}
+		select {
+		case <-ent.done:
+		case <-ctx.Done():
+		}
+		// Past the deadline, a result that is already there is still reported as it is.
 		select {
 		case <-ent.done:
 			r.mu.Lock()
@@ -123,19 +128,8 @@ func (r *Relay) collectResults(pb *wire.PushBody, entries []*idemEntry, results 
 			r.mu.Unlock()
 			res.Ref = pb.Items[i].Ref
 			results[i] = res
-		case <-deadline.C:
-			deadline.Reset(0)
-			// Past the deadline, a result that is already there is still reported as it is.
-			select {
-			case <-ent.done:
-				r.mu.Lock()
-				res := *ent.res
-				r.mu.Unlock()
-				res.Ref = pb.Items[i].Ref
-				results[i] = res
-			default:
-				results[i] = itemRetry(pb.Items[i].Ref, http.StatusServiceUnavailable, "apns_unavailable", "", 30*time.Second)
-			}
+		default:
+			results[i] = itemRetry(pb.Items[i].Ref, http.StatusServiceUnavailable, "apns_unavailable", "", 30*time.Second)
 		}
 	}
 }

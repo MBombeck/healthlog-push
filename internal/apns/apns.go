@@ -14,9 +14,9 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"strconv"
-	"strings"
 	"sync/atomic"
 	"time"
+	"uuid"
 
 	"github.com/MBombeck/healthlog-push/internal/wire"
 )
@@ -242,21 +242,11 @@ func readAnswer(resp *http.Response) Result {
 // uniqueID returns Apple's apns-unique-id when it is a canonical UUID, otherwise nothing: the value is only
 // ever kept and shown, so anything outside that shape is dropped rather than stored.
 func uniqueID(v string) string {
-	if len(v) != 36 {
+	u, err := uuid.Parse(v)
+	if err != nil || len(v) != 36 {
 		return ""
 	}
-	for i, ch := range v {
-		switch {
-		case i == 8 || i == 13 || i == 18 || i == 23:
-			if ch != '-' {
-				return ""
-			}
-		case ch >= '0' && ch <= '9', ch >= 'a' && ch <= 'f', ch >= 'A' && ch <= 'F':
-		default:
-			return ""
-		}
-	}
-	return strings.ToLower(v)
+	return u.String()
 }
 
 // invalidSince converts Apple's 410 timestamp (milliseconds since the epoch) to a time. A value that is

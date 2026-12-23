@@ -7,6 +7,7 @@ import (
 	"github.com/MBombeck/healthlog-push/internal/apns"
 	"github.com/MBombeck/healthlog-push/internal/store"
 	"github.com/MBombeck/healthlog-push/internal/wire"
+	"github.com/MBombeck/healthlog-push/keys"
 )
 
 // Operational metrics about the relay's own work. Every label below comes from a closed set fixed in this
@@ -66,9 +67,6 @@ var liveMetrics = []string{
 // code.
 func LiveMetrics() []string { return slices.Clone(liveMetrics) }
 
-// identitySlots are the labels of hlp_deliveries_by_key_slot_total; keys.Slots in the main package.
-var identitySlots = []string{"current", "next", "emergency", "unpinned"}
-
 func kindOf(it *wire.Item) string {
 	switch it.Class {
 	case wire.ClassAlert:
@@ -86,10 +84,10 @@ func kindOf(it *wire.Item) string {
 }
 
 func (r *Relay) identitySlot() string {
-	if slices.Contains(identitySlots, r.cfg.IdentitySlot) {
+	if slices.Contains(keys.Slots, r.cfg.IdentitySlot) {
 		return r.cfg.IdentitySlot
 	}
-	return "unpinned"
+	return keys.SlotUnpinned
 }
 
 // observeSend records one request to Apple: in total and by kind, and, when Apple answered, the time from
@@ -185,7 +183,7 @@ func (r *Relay) describeOperational() {
 		{"hlp_liveactivity_priority_total", "priority", []string{"5", "10"}},
 		{"hlp_silent_budget_refused_total", "kind", []string{"sync", "wake"}},
 		{"hlp_activity_refused_total", "why", activityRefusals},
-		{"hlp_deliveries_by_key_slot_total", "slot", identitySlots},
+		{"hlp_deliveries_by_key_slot_total", "slot", keys.Slots},
 		{"hlp_registrations_rejected_total", "reason", registrationRejections},
 		{"hlp_rate_limited_total", "surface", rateSurfaces},
 		{"hlp_refusals_total", "code", refusalCodes},

@@ -195,23 +195,48 @@ func TestPayloadTemplatesOnlyInAPNs(t *testing.T) {
 // names: Unregistered, the second soft failure on another day, unbind by instance or device, instance
 // deletion or revocation, retention.
 func TestDeletionOnlyThroughKnownPaths(t *testing.T) {
-	re := regexp.MustCompile(`st\.DeleteBindings?\(`)
+	re := regexp.MustCompile(`st\.(DeleteBinding\w*|DeleteInstance|RevokeInstance)\(`)
 	got := map[string]int{}
 	for _, f := range goFiles(t) {
 		if c := len(re.FindAllString(f.src, -1)); c > 0 {
 			got[f.path] = c
 		}
 	}
-	want := map[string]int{"internal/relay/push_result.go": 1, "internal/relay/bindings.go": 2, "internal/relay/maintenance.go": 1}
+	want := map[string]int{"internal/relay/push_result.go": 1, "internal/relay/bindings.go": 2, "internal/relay/maintenance.go": 3,
+		"internal/relay/instances.go": 1, "internal/relay/moderation.go": 1}
 	for p, c := range want {
 		if got[p] != c {
-			t.Errorf("%s: %d DeleteBinding calls, want %d", p, got[p], c)
+			t.Errorf("%s: %d calls that delete bindings, want %d", p, got[p], c)
 		}
 	}
 	for p := range got {
 		if _, ok := want[p]; !ok {
-			t.Errorf("unexpected DeleteBinding in %s", p)
+			t.Errorf("unexpected call that deletes bindings in %s", p)
 		}
+	}
+}
+
+// TestStoreHasNoUnusedMethods: a method of the store that nobody calls is a way to the data no other test
+// looks at.
+func TestStoreHasNoUnusedMethods(t *testing.T) {
+	method := regexp.MustCompile(`(?m)^func \(s \*Store\) ([A-Z]\w*)\(`)
+	n := 0
+	for _, f := range goFiles(t) {
+		if !strings.HasPrefix(f.path, "internal/store/") {
+			continue
+		}
+		for _, m := range method.FindAllStringSubmatch(f.src, -1) {
+			n++
+			if m[1] == "Writes" { // counts transactions for the tests of the write pattern
+				continue
+			}
+			if !slices.ContainsFunc(goFiles(t), func(o goFile) bool { return o.path != f.path && strings.Contains(o.src, "."+m[1]+"(") }) {
+				t.Errorf("%s: %s is called nowhere", f.path, m[1])
+			}
+		}
+	}
+	if n < 20 {
+		t.Fatalf("only %d methods seen; the matcher is broken", n)
 	}
 }
 

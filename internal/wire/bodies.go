@@ -39,7 +39,6 @@ type RegisterBody struct {
 // Registration is a parsed, signature-checked registration.
 type Registration struct {
 	PublicKey ed25519.PublicKey
-	Client    string
 	Invite    string
 }
 
@@ -72,7 +71,7 @@ func ParseRegistration(b []byte, host string, now int64) (*Registration, error) 
 	if !Verify(pk, RegisterText(host, pk, rb.Time), sig) {
 		return nil, ErrSignature
 	}
-	return &Registration{PublicKey: pk, Client: rb.Client, Invite: rb.Invite}, nil
+	return &Registration{PublicKey: pk, Invite: rb.Invite}, nil
 }
 
 // Statement is the device binding statement as sent on the wire.

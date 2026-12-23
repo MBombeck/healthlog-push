@@ -101,7 +101,7 @@ func TestClockJumpDeletesNothing(t *testing.T) {
 		k.h.r.Tick() // finds the day changed and runs the daily work
 		k.check(t, "at the jump")
 		for range 5 {
-			restarted, err := New(k.h.r.cfg, k.h.st, nil)
+			restarted, err := New(k.h.r.cfg, k.h.st, k.h.r.sender)
 			if err != nil {
 				t.Fatal(err)
 			}

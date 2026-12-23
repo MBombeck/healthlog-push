@@ -95,11 +95,6 @@ func deleteBindingsOf(tx *bolt.Tx, id string) error {
 	})
 }
 
-// DeleteBindingsOf removes all bindings of an instance.
-func (s *Store) DeleteBindingsOf(id string) error {
-	return s.update(func(tx *bolt.Tx) error { return deleteBindingsOf(tx, id) })
-}
-
 // Instances returns all instances.
 func (s *Store) Instances() ([]*Instance, error) {
 	var out []*Instance

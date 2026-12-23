@@ -3,6 +3,7 @@ package wallet
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 )
 
@@ -73,15 +74,6 @@ func (p Pins) Validate() error {
 
 func (p Pins) allows(path, hash string) bool { return slices.Contains(p[path], hash) }
 
-func isSHA1Hex(s string) bool {
-	if len(s) != 40 {
-		return false
-	}
-	for i := range len(s) {
-		c := s[i]
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
-}
+var sha1RE = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+func isSHA1Hex(s string) bool { return sha1RE.MatchString(s) }

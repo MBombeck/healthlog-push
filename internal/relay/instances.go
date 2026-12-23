@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"time"
+	"uuid"
 
 	"github.com/MBombeck/healthlog-push/internal/store"
 	"github.com/MBombeck/healthlog-push/internal/wire"
@@ -59,7 +60,7 @@ func (r *Relay) handleRegister(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	in := &store.Instance{
-		ID: newID(), PublicKey: reg.PublicKey, Tier: store.TierProbation, CreatedDay: today,
+		ID: uuid.NewV4().String(), PublicKey: reg.PublicKey, Tier: store.TierProbation, CreatedDay: today,
 		LastSeenWeek: store.Week(today), DeviceLimit: r.cfg.Limits.Standard.Devices,
 	}
 	if !r.persist(r.st.PutInstance(in)) {
