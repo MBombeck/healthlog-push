@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/MBombeck/healthlog-push/internal/wire"
 )
@@ -156,4 +157,39 @@ func verifyJWT(pub *ecdsa.PublicKey, jwt string) bool {
 	}
 	sum := sha256.Sum256([]byte(jwt[:i]))
 	return ecdsa.Verify(pub, sum[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:]))
+}
+
+// wallStep returns the reading of a clock that was set by d at t: the wall clock moves, the monotonic one,
+// which a time.Time from time.Now carries along, does not. The time package offers no way to build one.
+func wallStep(t *testing.T, at time.Time, d time.Duration) time.Time {
+	u := at.Add(d)
+	(*struct {
+		wall uint64
+		ext  int64
+		loc  *time.Location
+	})(unsafe.Pointer(&u)).ext -= int64(d)
+	if u.Sub(at) != 0 || u.Round(0).Sub(at.Round(0)) != d {
+		t.Fatalf("time.Time is laid out differently: %v, %v", u.Sub(at), u.Round(0).Sub(at.Round(0)))
+	}
+	return u
+}
+
+// TestTokenAgeFollowsTheWallClock: when a clock that was behind is set right, or a suspended host wakes up, the
+// token has aged although the process saw no time pass. Relay and Apple go by its date, so the signer has to
+// as well: it renews at the next step and not up to 30 minutes later.
+func TestTokenAgeFollowsTheWallClock(t *testing.T) {
+	for _, d := range []time.Duration{2 * time.Hour, -2 * time.Hour} {
+		clk := time.Now()
+		s := &Signer{Key: testKey(t), KeyID: "K", TeamID: "T", Dir: t.TempDir(), Now: func() time.Time { return clk }}
+		if w, err := s.Step(); !w || err != nil {
+			t.Fatal("no first token", err)
+		}
+		clk = wallStep(t, clk, d)
+		if w, err := s.Step(); !w || err != nil {
+			t.Fatalf("clock set by %v: the token was kept (%v)", d, err)
+		}
+		if w, _ := s.Step(); w {
+			t.Fatalf("clock set by %v: renewed twice", d)
+		}
+	}
 }

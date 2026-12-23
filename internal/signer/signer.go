@@ -83,7 +83,10 @@ type Signer struct {
 // Step writes a new token when none exists, when the current one is due or dated in the future, or when a
 // refresh was requested since the last one. It returns whether it wrote.
 func (s *Signer) Step() (bool, error) {
-	now := s.Now()
+	// Only the wall clock counts here: it dates the token, and it is what Apple and the relay measure its age
+	// with. Round drops the monotonic reading, which would hide a clock that was set forward or back and the
+	// time a suspended host slept through.
+	now := s.Now().Round(0)
 	if s.last.IsZero() {
 		if b, err := os.ReadFile(filepath.Join(s.Dir, TokenFile)); err == nil {
 			if iat, err := wire.JWTIssuedAt(string(b)); err == nil {
@@ -99,9 +102,8 @@ func (s *Signer) Step() (bool, error) {
 			refresh = fi.ModTime().After(s.last) && !fi.ModTime().After(now)
 		}
 	}
-	// Both on the wall clock (Round drops the monotonic reading): when it was ahead and is right again, the
-	// token's date is wrong, however little time has passed. Apple refuses it.
-	ahead := s.last.Round(0).After(now.Round(0))
+	// Dated in the future: the clock was ahead and is right again. Apple refuses such a token.
+	ahead := s.last.After(now)
 	if !s.last.IsZero() && now.Sub(s.last) < RenewEvery && !refresh && !ahead {
 		return false, nil
 	}
