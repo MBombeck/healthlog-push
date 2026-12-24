@@ -16,7 +16,7 @@ type registerResp struct {
 }
 
 func (r *Relay) handleRegister(w http.ResponseWriter, req *http.Request) {
-	body, ok := readBody(w, req, maxOtherBody)
+	body, ok := readBody(w, req)
 	if !ok {
 		r.fail(w, req, http.StatusRequestEntityTooLarge, errBody{Error: "too_large"})
 		return
@@ -108,7 +108,7 @@ func (r *Relay) registrationGateLocked(req *http.Request, reg *wire.Registration
 }
 
 func (r *Relay) handleRotate(w http.ResponseWriter, req *http.Request) {
-	s, body, ok := r.auth(w, req, maxOtherBody)
+	s, body, ok := r.auth(w, req)
 	if !ok {
 		return
 	}
@@ -148,7 +148,7 @@ func (r *Relay) handleRotate(w http.ResponseWriter, req *http.Request) {
 }
 
 func (r *Relay) handleDeleteInstance(w http.ResponseWriter, req *http.Request) {
-	s, body, ok := r.auth(w, req, maxOtherBody)
+	s, body, ok := r.auth(w, req)
 	if !ok {
 		return
 	}
@@ -204,7 +204,7 @@ type devCounts struct {
 }
 
 func (r *Relay) handleStatus(w http.ResponseWriter, req *http.Request) {
-	s, _, ok := r.auth(w, req, maxOtherBody)
+	s, _, ok := r.auth(w, req)
 	if !ok {
 		return
 	}

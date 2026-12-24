@@ -15,7 +15,7 @@ import (
 // per-token limits and the ten-minute idempotency by reference, and the wallet process sends {} to Apple
 // with the pass certificate. No token is stored; per-token counters are kept by MAC, in memory.
 func (r *Relay) handleWalletNotify(w http.ResponseWriter, req *http.Request) {
-	s, body, ok := r.auth(w, req, wire.WalletBodyMax)
+	s, body, ok := r.auth(w, req)
 	if !ok {
 		return
 	}

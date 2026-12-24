@@ -31,7 +31,7 @@ verifies. Signature, SBOM and provenance are Sigstore bundles in the registry's 
 the tagged source, and the binary inside the image, which is the release binary byte for byte from the
 release after v1.0.6 on. The commands below are the signature, SBOM and provenance checks one by one.
 
-With cosign 3 (tested with v3.1.4), from v1.0.1 on, no format flag:
+With cosign 3 (tested with v3.1.7), from v1.0.1 on, no format flag:
 
 ```sh
 TAG=vX.Y.Z

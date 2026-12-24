@@ -200,11 +200,8 @@ func (r *Registrations) key(p netip.Prefix) string {
 // slots then takes many addresses, not a handful.
 type ConnLimiter struct {
 	net.Listener
-	Total, PerPrefix, PerWide int
-	mu                        sync.Mutex
-	open                      int
-	per                       map[netip.Prefix]int
-	Rejected                  func()
+	open     Shares
+	Rejected func()
 }
 
 // Default connection limits of the hosted relay.
@@ -216,7 +213,7 @@ const (
 
 // NewConnLimiter wraps l.
 func NewConnLimiter(l net.Listener, total, perPrefix, perWide int) *ConnLimiter {
-	return &ConnLimiter{Listener: l, Total: total, PerPrefix: perPrefix, PerWide: perWide, per: map[netip.Prefix]int{}}
+	return &ConnLimiter{Listener: l, open: Shares{Total: int64(total), PerPrefix: int64(perPrefix), PerWide: int64(perWide)}}
 }
 
 // Accept returns the next connection within the limits; connections over a limit are closed at once.
@@ -227,29 +224,14 @@ func (c *ConnLimiter) Accept() (net.Conn, error) {
 			return nil, err
 		}
 		n, w := prefixesOf(conn.RemoteAddr())
-		c.mu.Lock()
-		if c.open >= c.Total || c.per[n] >= c.PerPrefix || (w != n && c.per[w] >= c.PerWide) {
-			c.mu.Unlock()
+		if c.open.Take(n, w, 1) != Granted {
 			_ = conn.Close()
 			if c.Rejected != nil {
 				c.Rejected()
 			}
 			continue
 		}
-		c.open++
-		c.per[n]++
-		if w != n {
-			c.per[w]++
-		}
-		c.mu.Unlock()
 		return &limitedConn{Conn: conn, l: c, n: n, w: w}, nil
-	}
-}
-
-func (c *ConnLimiter) release(p netip.Prefix) {
-	c.per[p]--
-	if c.per[p] <= 0 {
-		delete(c.per, p)
 	}
 }
 
@@ -269,14 +251,6 @@ type limitedConn struct {
 }
 
 func (c *limitedConn) Close() error {
-	c.once.Do(func() {
-		c.l.mu.Lock()
-		c.l.open--
-		c.l.release(c.n)
-		if c.w != c.n {
-			c.l.release(c.w)
-		}
-		c.l.mu.Unlock()
-	})
+	c.once.Do(func() { c.l.open.Give(c.n, c.w, 1) })
 	return c.Conn.Close()
 }

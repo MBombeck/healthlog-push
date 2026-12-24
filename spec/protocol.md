@@ -53,17 +53,20 @@ What each party learns:
   Only `GET /healthz` and `GET /version` may omit it.
 - `POST` and `DELETE` requests declare their body length with `Content-Length` (`0` for no body; an HTTP/2
   request whose headers end the stream counts as `0`). A body of unknown length, for example chunked, is
-  refused with `411 length_required`, a declared length above 128 KiB with `413 too_large`, both before a
-  byte of the body is read. The declared length is reserved against a relay-wide budget of 32 MiB for request
-  bodies in flight; when it would be exceeded the answer is `503 overloaded` with a retry of about 2 s.
+  refused with `411 length_required`, a declared length above the limit of the endpoint (see "Other bounds")
+  with `413 too_large`, both before a byte of the body is read. The declared length is reserved, until the
+  request is answered, against a relay-wide budget of 32 MiB for request bodies in flight, of which one IPv4
+  address or IPv6 /64 holds at most 1 MiB and one IPv6 /48 at most 2 MiB. When the budget or the share would be
+  exceeded the answer is `503 overloaded` with a retry of about 2 s; a request without a body needs neither. The
+  share of an address is the largest body on each of the 8 connections it may have.
 - A response body is never longer than 65 536 bytes: a body that would be longer is replaced by `500
   internal`. Clients refuse a response body longer than 262 144 bytes without reading it further.
 - Every JSON body is parsed strictly: an unknown field, trailing data after the value, a key that matches a
   field only when case is ignored (`Token` for `token`) and a key that appears twice in one object are all
   refused with `422 invalid_item`. A body therefore parses in exactly one way.
 
-The client address is read only for the registration limiter and the connection limiter, in memory, and is
-never stored or logged.
+The client address is read only for the registration limiter, the connection limiter and the share of the body
+budget, in memory, and is never stored or logged.
 
 ## Headers
 
@@ -88,14 +91,14 @@ Instance endpoints: `POST /v1/instances/self/rotate`, `DELETE /v1/instances/self
 
 Each request carries `HL-Instance`, `HL-Timestamp`, `HL-Nonce` and `HL-Signature`, the last being the
 instance key's signature over the `hl-relay-v1` text (`spec/statements.md`). The nonce and the declared body
-length are checked first for every `/v1` request (see "Transport"). Then the relay checks, in this order, and
+length are checked first, and room for the body is reserved, for every `/v1` request (see "Transport"). Then the relay checks, in this order, and
 stops at the first failure:
 
 | # | Check | Refusal |
 |---|---|---|
 | 1 | `HL-Instance` is a UUIDv4 and names a known instance; nothing is read, hashed or verified before this | `401 unknown_instance` |
 | 2 | `HL-Timestamp` parses, lies within 300 s of the relay clock and is not earlier than the start of the relay process | `401 stale_timestamp` with `relayTime` |
-| 3 | the declared length is within the limit of the endpoint (128 KiB for `/v1/push`, 4 KiB otherwise), then the body is read | `413 too_large` |
+| 3 | the body arrives in time (10 s after the request began) and within the limit of the endpoint | `413 too_large` |
 | 4 | `HL-Nonce` and `HL-Signature` are well formed and the signature verifies | `401 bad_signature` |
 | 5 | the instance is not revoked or suspended | `403 instance_revoked`, `403 instance_suspended` with `reason` |
 | 6 | the instance is within its requests-per-minute limit (every request that reaches this step counts, whatever its later result) | `429 instance_rate`, scope `instance`, with `limits` |
@@ -902,7 +905,7 @@ reported as `other`.
 | 429 | `binding_quota` | `POST /v1/bindings`, `POST /v1/bindings/challenge` | `scope: instance`, `retryAfter`, `limits` |
 | 429 | `device_quota` | app endpoints (verified calls per device token) | `scope: device`, `retryAfter` |
 | 429 | `global` | app endpoints (failed attempts) | `scope: global`, `retryAfter` |
-| 503 | `overloaded` | every `POST` and `DELETE` (body budget), instance endpoints (nonce store) | `retryAfter` |
+| 503 | `overloaded` | every request with a body (body budget or the share of it), instance endpoints (nonce store) | `retryAfter` |
 | 503 | `storage_unavailable` | registration, rotation, deletion, binding endpoints | `retryAfter` on registration and `POST /v1/bindings` |
 | 503 | `registration_paused` | registration | `retryAfter` |
 | 503 | `maintenance` | `POST /v1/push` | `retryAfter` |
@@ -1136,8 +1139,11 @@ afresh for the rest of the day.
 | Bound | Value |
 |---|---|
 | `/v1/push` body | 128 KiB, declared in `Content-Length` |
+| Wallet bodies | 16 KiB |
 | other bodies | 4 KiB |
 | request bodies in flight, all connections | 32 MiB |
+| request bodies in flight per IPv4 address or IPv6 /64 | 1 MiB |
+| request bodies in flight per IPv6 /48 | 2 MiB |
 | arrays and objects open at once in a body | 16; a deeper body is malformed (the deepest valid one has 5) |
 | HTTP/2 streams per connection | 16 |
 | response body | at most 65 536 bytes; clients refuse more than 262 144 |

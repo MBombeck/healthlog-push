@@ -24,7 +24,8 @@ characters), public keys 32 bytes (43 characters).
 - `POST` and `DELETE` must declare their body length in `Content-Length` (`0` for no body); a body of unknown
   length gets `411 length_required`. Bodies are limited to 128 KiB for `POST /v1/push`, 16 KiB for the two
   Wallet endpoints and 4 KiB for everything else (`413 too_large`, checked against the declared length before the body is read). When the
-  bodies in flight across all connections would exceed 32 MiB, the relay answers `503 overloaded`.
+  bodies in flight across all connections would exceed 32 MiB, or those of one IPv4 address or IPv6 /64 1 MiB or
+  of one IPv6 /48 2 MiB, the relay answers `503 overloaded`.
 - Response bodies are at most 64 KiB (65,536 bytes; a body that would be longer is answered `500 internal`).
   A client refuses a response body over 256 KiB without reading on.
 - At most 16 concurrent streams per HTTP/2 connection.

@@ -6,12 +6,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MBombeck/healthlog-push/internal/limits"
 	"github.com/MBombeck/healthlog-push/internal/wire"
 )
 
 // edge wraps the router with the checks every request passes before a handler runs: security headers,
 // the mandatory nonce under /v1, canonical paths only, and the declared body length with its reservation
-// against the global budget for buffered bodies.
+// against the budget for buffered bodies and the share of the origin in it.
 func (r *Relay) edge(mux *http.ServeMux) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		h := w.Header()
@@ -25,14 +26,22 @@ func (r *Relay) edge(mux *http.ServeMux) http.HandlerFunc {
 			r.fail(w, req, status, e)
 			return
 		}
-		if req.Method == http.MethodPost || req.Method == http.MethodDelete {
-			if !r.reserveBody(req.ContentLength) {
-				r.Metrics.Inc("hlp_body_budget_refused_total")
-				r.fail(w, req, http.StatusServiceUnavailable, errBody{Error: "overloaded", RetryAfter: jitter(2 * time.Second)})
-				return
-			}
-			defer r.releaseBody(req.ContentLength)
+		size := req.ContentLength
+		if size < 0 { // only a GET may leave it open
+			size = maxOtherBody
 		}
+		narrow, wide := limits.Prefixes(remoteAddr(req))
+		if got := r.bodies.Take(narrow, wide, size); got != limits.Granted {
+			// One origin over its share is counted apart from a full budget, which holds up everybody.
+			refused := "hlp_body_share_refused_total"
+			if got == limits.NoneLeft {
+				refused = "hlp_body_budget_refused_total"
+			}
+			r.Metrics.Inc(refused)
+			r.fail(w, req, http.StatusServiceUnavailable, errBody{Error: "overloaded", RetryAfter: jitter(2 * time.Second)})
+			return
+		}
+		defer r.bodies.Give(narrow, wide, size)
 		mux.ServeHTTP(w, req)
 	}
 }
@@ -56,14 +65,13 @@ func edgeRefusal(mux *http.ServeMux, req *http.Request) (int, errBody, bool) {
 	if _, pattern := mux.Handler(req); pattern == "" {
 		return http.StatusNotFound, errBody{Error: "not_found"}, true
 	}
-	// The body length must be declared and within the largest limit before any body byte is read.
-	if req.Method == http.MethodPost || req.Method == http.MethodDelete {
-		switch {
-		case req.ContentLength < 0:
-			return http.StatusLengthRequired, errBody{Error: "length_required"}, true
-		case req.ContentLength > maxPushBody:
-			return http.StatusRequestEntityTooLarge, errBody{Error: "too_large"}, true
-		}
+	// The body length must be declared and within the limit of the endpoint before any body byte is read or
+	// anything is reserved for it.
+	switch {
+	case req.ContentLength < 0 && (req.Method == http.MethodPost || req.Method == http.MethodDelete):
+		return http.StatusLengthRequired, errBody{Error: "length_required"}, true
+	case req.ContentLength > bodyLimit(p):
+		return http.StatusRequestEntityTooLarge, errBody{Error: "too_large"}, true
 	}
 	return 0, errBody{}, false
 }

@@ -98,6 +98,7 @@ The operator's monitoring keeps the scraped values for **6 months**, then delete
 | `hlp_requests_total` | HTTP responses | `status` (2xx, 4xx, 5xx) | error rates | live |
 | `hlp_refusals_total` | requests refused as a whole | `code` (the `error` of the answer, from the fixed lists in [protocol.md](../spec/protocol.md) and [wallet.md](../spec/wallet.md); the errors that tell a server it is suspended, revoked or blocked for Wallet count together as blocked) | why requests are refused: a server with a wrong clock, one that is too old, a scanner, or the relay itself | every 5 min |
 | `hlp_body_budget_refused_total` | requests refused because the budget for request bodies in flight was full | none | flood detection | every 5 min |
+| `hlp_body_share_refused_total` | requests refused because one origin had more request bodies in flight than its share of that budget; not whose | none | telling one busy or hostile origin from a flood that affects everybody | every 5 min |
 | `hlp_nonce_store_refused_total` | signed requests refused because the store of the last ten minutes' nonces was full | none | flood detection | every 5 min |
 | `hlp_nonce_store_fill_ratio` | how full the store of the last ten minutes' nonces is, over all instances: 1 is the most it holds | none | flood detection before anybody is refused | every 5 min |
 | `hlp_connections_rejected_total` | connections refused at the connection caps | none | flood detection | every 5 min |
@@ -162,6 +163,11 @@ entry here.
 
 Newest first:
 
+- **2026-12-24** Relay v1.0.14, deployed to the hosted relay on 2026-12-24. No key rotation and no
+  deprecation. For clients: the request bodies in flight from one IPv4 address or IPv6 /64 are limited to 1 MiB
+  and from one IPv6 /48 to 2 MiB, within the 32 MiB for everybody; over it the answer is the known `503
+  overloaded`. A body longer than its endpoint takes is refused with `413 too_large` before the instance is
+  looked up. Nothing else changes in the protocol.
 - **2026-12-23** Relay v1.0.13, deployed to the hosted relay on 2026-12-23. No key rotation and no
   deprecation. For clients: `503 apns_unavailable` no longer answers a whole push request, only a single
   item, so a refused token update at Apple no longer stops everybody for 20 minutes. `GET /v1/status` says

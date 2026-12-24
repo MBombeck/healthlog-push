@@ -15,7 +15,7 @@ port=5055
 registry="localhost:${port}"
 image="${registry}/healthlog-push"
 builder="hlp-dryrun"
-buildkit="moby/buildkit@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c"
+buildkit="moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c"
 
 cleanup() {
   docker rm -f hlp-dryrun-registry > /dev/null 2>&1 || true

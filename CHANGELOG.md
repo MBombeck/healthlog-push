@@ -6,6 +6,24 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [1.0.14] - 2026-12-24
+
+### Security
+
+- The budget for request bodies in flight has a share for each origin: 1 MiB for an IPv4 address or IPv6 /64 and
+  2 MiB for an IPv6 /48, of 32 MiB for everybody. An origin over its share is told `503 overloaded` and to come
+  back; the others are served. The share of an address is one largest push batch on each of the 8 connections it
+  may have. Several full batches at once on one HTTP/2 connection use it up sooner.
+- A declared body length is checked against the limit of its endpoint before anything is reserved for it. A `GET`
+  that sends a body counts against the budget too.
+- The release image is built with BuildKit v0.35.2, and the Ansible role checks a release with cosign v3.1.7. Both
+  fix security advisories of the versions before.
+
+### Added
+
+- `hlp_body_share_refused_total` counts requests refused because an origin was over its share.
+  `hlp_body_budget_refused_total` keeps its meaning, a budget that is full for everybody.
+
 ## [1.0.13] - 2026-12-23
 
 ### Added
@@ -699,6 +717,7 @@ First release.
   `HLP_MIN_CLIENT_VERSION`; the admin socket default follows `HLP_DATA_DIR` for server and client; a failing
   listener makes the process exit with an error.
 
+[1.0.14]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.14
 [1.0.13]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.13
 [1.0.12]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.12
 [1.0.11]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.11

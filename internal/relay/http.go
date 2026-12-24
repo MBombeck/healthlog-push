@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MBombeck/healthlog-push/internal/limits"
 	"github.com/MBombeck/healthlog-push/internal/notice"
 	"github.com/MBombeck/healthlog-push/internal/store"
 	"github.com/MBombeck/healthlog-push/internal/wire"
@@ -22,8 +23,12 @@ const (
 	maxPushBody  = 128 << 10
 	maxOtherBody = 4 << 10
 	// maxBufferedBodies caps the request bodies held in memory at the same time across all connections,
-	// well below the container's memory limit.
+	// well below the container's memory limit. One origin holds at most its share of it: an IPv4 address or
+	// IPv6 /64 as much as the largest push on each connection it may have (limits.DefaultConnPerAddr), and
+	// an IPv6 /48 twice that.
 	maxBufferedBodies = 32 << 20
+	maxBodiesPerAddr  = limits.DefaultConnPerAddr * maxPushBody
+	maxBodiesPerWide  = 2 * maxBodiesPerAddr
 	// maxResponseBytes is the documented upper bound of any relay response body (spec/protocol.md); a
 	// client may refuse anything longer.
 	maxResponseBytes = 64 << 10
@@ -139,30 +144,25 @@ func jitter(d time.Duration) int {
 	return max(1, int(s*(0.7+0.6*rand.Float64()))) //nolint:gosec // jitter, not security
 }
 
-func (r *Relay) reserveBody(n int64) bool {
-	if r.bodyBytes.Add(n) > maxBufferedBodies {
-		r.bodyBytes.Add(-n)
-		return false
+// bodyLimit is the longest body the endpoint at path takes.
+func bodyLimit(path string) int64 {
+	switch path {
+	case "/v1/push":
+		return maxPushBody
+	case "/v1/wallet/apple/sign", "/v1/wallet/apple/notify":
+		return wire.WalletBodyMax
 	}
-	return true
+	return maxOtherBody
 }
 
-func (r *Relay) releaseBody(n int64) { r.bodyBytes.Add(-n) }
-
-// readBody reads a body whose declared length the handler wrapper has already checked and reserved.
-func readBody(w http.ResponseWriter, req *http.Request, limit int64) ([]byte, bool) {
-	if req.ContentLength > limit {
-		return nil, false
-	}
-	b, err := io.ReadAll(http.MaxBytesReader(w, req.Body, limit))
-	if err != nil {
-		return nil, false
-	}
-	return b, true
+// readBody reads a body whose declared length edge has checked and reserved.
+func readBody(w http.ResponseWriter, req *http.Request) ([]byte, bool) {
+	b, err := io.ReadAll(http.MaxBytesReader(w, req.Body, bodyLimit(req.URL.Path)))
+	return b, err == nil
 }
 
-// remoteAddr is the only place that reads the client address; it is used for the registration limiter and
-// never stored or logged.
+// remoteAddr is the only place that reads the client address; it is used for the registration limiter and for
+// the share of the body budget, and never stored or logged.
 func remoteAddr(req *http.Request) netip.Addr {
 	ap, err := netip.ParseAddrPort(req.RemoteAddr)
 	if err != nil {
@@ -175,7 +175,7 @@ func remoteAddr(req *http.Request) netip.Addr {
 // window from the headers, declared length, body, signature, tier, request rate, nonce. The signature is
 // always verified: a valid request is never refused because of someone else's failed attempts. It writes
 // the error response itself.
-func (r *Relay) auth(w http.ResponseWriter, req *http.Request, limit int64) (*instState, []byte, bool) {
+func (r *Relay) auth(w http.ResponseWriter, req *http.Request) (*instState, []byte, bool) {
 	id := req.Header.Get("HL-Instance")
 	ts, terr := wire.ParseUnix(req.Header.Get("HL-Timestamp"))
 	r.mu.Lock()
@@ -194,7 +194,7 @@ func (r *Relay) auth(w http.ResponseWriter, req *http.Request, limit int64) (*in
 		r.fail(w, req, http.StatusUnauthorized, errBody{Error: "stale_timestamp", RelayTime: now.Unix()})
 		return nil, nil, false
 	}
-	body, ok := readBody(w, req, limit)
+	body, ok := readBody(w, req)
 	if !ok {
 		r.fail(w, req, http.StatusRequestEntityTooLarge, errBody{Error: "too_large"})
 		return nil, nil, false

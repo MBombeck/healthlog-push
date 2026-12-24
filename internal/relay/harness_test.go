@@ -330,6 +330,17 @@ func (i *instance) doRaw(method, path string, body []byte, ts int64, nonce strin
 	return i.h.send(req, nonce)
 }
 
+// signed is an instance-signed request for the handler itself, without the server of the harness.
+func (i *instance) signed(method, path string, body []byte) *http.Request {
+	ts, nonce := i.h.clk.Now().Unix(), randNonce()
+	req := httptest.NewRequest(method, path, bytes.NewReader(body))
+	req.Header.Set("HL-Instance", i.id)
+	req.Header.Set("HL-Timestamp", strconv.FormatInt(ts, 10))
+	req.Header.Set("HL-Nonce", nonce)
+	req.Header.Set("HL-Signature", wire.EncodeB64(ed25519.Sign(i.key, []byte(wire.RequestText(host, i.id, method, path, ts, nonce, body)))))
+	return req
+}
+
 // device is a simulated app installation with its binding key and APNs token.
 type device struct {
 	key   ed25519.PrivateKey

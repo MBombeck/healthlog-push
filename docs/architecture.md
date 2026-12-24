@@ -108,7 +108,7 @@ internal/apns/         APNs client and the fixed payload templates
 internal/signer/       the network-less signer that writes provider JWTs
 internal/wallet/       the network-less Wallet signer: manifest check, pins, CMS, socket, pass pushes
 internal/store/        bbolt persistence, retention, registry export
-internal/limits/       token buckets, windows, registration and connection limiters
+internal/limits/       token buckets, windows, registration limiter, shares per origin of connections and body bytes
 internal/queue/        fair, bounded in-memory send queue
 internal/logx/         the only logger: JSON lines with a closed set of keys
 internal/metrics/      coarse Prometheus counters without instance labels

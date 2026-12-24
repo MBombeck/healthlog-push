@@ -43,7 +43,7 @@ const pushWait = 8 * time.Second
 
 // handlePush implements POST /v1/push.
 func (r *Relay) handlePush(w http.ResponseWriter, req *http.Request) {
-	s, body, ok := r.auth(w, req, maxPushBody)
+	s, body, ok := r.auth(w, req)
 	if !ok {
 		return
 	}

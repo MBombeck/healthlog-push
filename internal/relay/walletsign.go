@@ -16,7 +16,7 @@ import (
 // pins, the Wallet block and the limits; the wallet process checks the file set and the pins again before
 // it touches the key. The ledger keeps the manifest hash, the instance and the day.
 func (r *Relay) handleWalletSign(w http.ResponseWriter, req *http.Request) {
-	s, body, ok := r.auth(w, req, wire.WalletBodyMax)
+	s, body, ok := r.auth(w, req)
 	if !ok {
 		return
 	}

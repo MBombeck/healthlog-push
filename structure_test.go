@@ -99,8 +99,8 @@ func TestECDSAOnlyInSignerAndCLI(t *testing.T) {
 	}
 }
 
-// TestClientAddressConfined: the client address is read in exactly one function (the registration limiter
-// input) and in the connection limiter; nowhere else, and never next to a log call.
+// TestClientAddressConfined: the client address is read in exactly one function (the input of the
+// registration limiter and of the share of the body budget) and in the connection limiter; nowhere else, and never next to a log call.
 func TestClientAddressConfined(t *testing.T) {
 	re := regexp.MustCompile(`\bRemoteAddr\b`)
 	allowed := map[string]bool{"internal/relay/http.go": true, "internal/limits/limits.go": true}
