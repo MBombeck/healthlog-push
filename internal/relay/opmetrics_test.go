@@ -605,7 +605,7 @@ func TestUnansweredSendsAreCounted(t *testing.T) {
 }
 
 // TestReceiptGauges: what the devices confirmed shows as two sums over 24 hours, and as nothing while fewer
-// than three instances reported or fewer than 20 pushes were accepted.
+// than three reports came in or fewer than 20 pushes were accepted.
 func TestReceiptGauges(t *testing.T) {
 	h := newHarness(t)
 	set := func(reports ...[2]int64) map[string]float64 {

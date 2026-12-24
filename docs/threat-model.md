@@ -381,9 +381,10 @@ app does not depend on the relay for anything else. Protections against a self-i
   repeated push item goes to Apple again, since the restart forgot its `ref` as well.
 - **Receipt counts are self-reported.** `POST /v1/receipts` sums counts from `standard` instances, at most
   one report per 45 minutes each, and caps each reported `accepted` at what the relay itself accepted for that
-  instance in the last three days. The `delivery` signal needs at least 20 accepted pushes and reports from at
-  least three instances in 24 hours. Cooperating `standard` instances can still turn it to `degraded`; it is
-  display only and changes neither the `/healthz` status nor the deploy gate.
+  instance in the last three days. The `delivery` signal needs at least 20 accepted pushes and three
+  reports in 24 hours. The relay keeps no list of who reported, so while few servers use it a single `standard`
+  instance can turn the signal to `degraded`; it is display only and changes neither the `/healthz` status nor
+  the deploy gate.
 - **A restart forgets in-memory counters.** Per-device Live Activity start and end limits and the global
   registration caps are halved until midnight to compensate, the per-device silent limit for the rest of the
   clock hour of the start (the only hourly window that lost counts); the alert bucket starts full; the nonce cache

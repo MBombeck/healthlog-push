@@ -40,7 +40,7 @@ func (r *Relay) handleReceipts(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	// Only standard instances count, and nobody can report more accepted pushes than the relay itself
-	// accepted for that instance in the last three days, so no single instance can turn the signal.
+	// accepted for that instance in the last three days, so traffic cannot be made up.
 	if s.rec.Tier != store.TierStandard {
 		r.reply(w, req, http.StatusNoContent, nil)
 		return
@@ -65,8 +65,7 @@ func (r *Relay) handleReceipts(w http.ResponseWriter, req *http.Request) {
 }
 
 // deliveryLocked is "ok", "degraded" (fewer than 80 % of at least 20 accepted pushes confirmed by devices
-// in the last 24 hours, reported by at least three instances so that a single instance cannot turn the
-// public health red) or "unknown".
+// in the last 24 hours, in at least three reports, which one instance alone can send) or "unknown".
 func (r *Relay) deliveryLocked(now time.Time) string {
 	acc, conf := r.receiptSumLocked(now)
 	switch {
