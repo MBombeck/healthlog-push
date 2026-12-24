@@ -192,7 +192,9 @@ notification it was or what it said. While only very few servers use the relay, 
 reflect their traffic in aggregate: with a single active server, they are that server's. Every other figure,
 among them every count by kind of notification and the figures about registered servers and bound devices, is
 refreshed only every five minutes, and a tier with fewer than three servers is counted together with the
-others. The monitoring keeps these values for 6 months.
+others. One of these figures comes from the servers' reports about delivery (section 4): how many accepted
+notifications the devices confirmed in the last 24 hours, over all servers together and only from three hourly
+reports on, which can all come from one server. The monitoring keeps these values for 6 months.
 
 The relay also publishes day totals for everyone at https://push.healthlog.dev/stats: over the last 7 and
 30 completed UTC days, how many notifications went to Apple, the shares Apple accepted, that failed, whose
