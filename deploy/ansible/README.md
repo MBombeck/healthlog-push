@@ -13,12 +13,9 @@ copies that exact file to the host; there is no second copy.
 
 ## What the role does
 
-| Role | Does |
-|---|---|
-| `base` | Admin accounts with SSH keys only, sshd hardening (no passwords, no root login, `AllowUsers`), core dumps off (sysctl, limits, systemd, systemd-coredump, apport masked), swap off and removed from fstab, chrony with two or more sources, unattended upgrades for the security pocket only, checked daily, with an automatic reboot at a fixed early-morning time (`base_unattended_reboot_time`, default `04:20`, host time UTC) when an update needs one. The SSH restart handler fails the run if the restart fails. |
-| `firewall` | nftables `inet` table: inbound 443 redirected to 8443 (IPv4 and IPv6), ICMP and ICMPv6, SSH from the configured management sources, default drop; egress limited to the list below, default drop. Validated with `nft -c -f` before it is installed and applied behind a dead-man switch. |
-| `docker` | Docker CE from the official apt repository; the signing key is accepted only with the pinned fingerprint. `daemon.json` is written before the first start (`iptables: false`, `ip6tables: false`, `userland-proxy: false`, `live-restore: true`, json-file 10m x 3). |
-| `healthlog_push` | Directories and owners, secret files, backup lists, cosign at a pinned version and checksum, signature and provenance verification, compose deploy with a health gate and automatic rollback, optional export timer, optional log shipping hook. |
+`healthlog_push`: directories and owners, secret files, backup lists, cosign at a pinned version and checksum,
+signature and provenance verification, compose deploy with a health gate and automatic rollback, optional export
+timer, optional log shipping hook.
 
 ## Requirements on the control node
 
@@ -89,7 +86,7 @@ Order inside the role:
 4. `cosign verify <image> --certificate-identity https://github.com/MBombeck/healthlog-push/.github/workflows/release.yml@refs/tags/<tag> --certificate-oidc-issuer https://token.actions.githubusercontent.com`
 5. `cosign verify-attestation <image> --type slsaprovenance1 --certificate-identity https://github.com/MBombeck/healthlog-push/.github/workflows/provenance.yml@refs/tags/<tag> --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-github-workflow-repository MBombeck/healthlog-push` (cosign 3, pinned in `defaults/main.yml` with the SHA-256 of both architectures; releases before v1.0.1 carry the older provenance format and do not pass this step)
 6. Only now: render `.env` with the new image and `HLP_SECRETS_REV`, a SHA-256 fingerprint of all secrets, `docker compose pull`, `docker compose up -d`. Because the fingerprint is part of the compose environment of both containers, compose recreates them whenever a secret differs from what they were started with, also when an earlier run wrote the secret files and then failed.
-7. Wait until `docker compose exec relay /healthlog-push healthcheck` exits 0 (status `ok`) and the signer reports healthy, then check that each container runs under the AppArmor profile set in `healthlog_push_apparmor_relay` and `healthlog_push_apparmor_signer`.
+7. Wait until `docker compose exec relay /healthlog-push healthcheck` exits 0 (status `ok`) and the signer reports healthy, and until `https://<public host>/version`, fetched from the control node, shows the digest of the new image (`healthlog_push_check_public: false` skips this), then check that each container runs under the AppArmor profile set in `healthlog_push_apparmor_relay` and `healthlog_push_apparmor_signer`.
 8. Write the image to `/srv/healthlog-push/deployed-digest`.
 
 A failure in steps 3 to 5 aborts before compose is touched. A failure in

@@ -38,7 +38,6 @@ healthlog_push_log_driver: json-file
 
 healthlog_push_public_host: push.example.org
 healthlog_push_listen: ":8443"
-healthlog_push_tls_mode: acme
 healthlog_push_acme_directory: https://acme-v02.api.letsencrypt.org/directory
 healthlog_push_acme_email: ""
 healthlog_push_apns_topic: ""
@@ -62,11 +61,6 @@ healthlog_push_apparmor_signer: docker-default
 healthlog_push_apparmor_wallet: docker-default
 healthlog_push_apparmor_install: false
 healthlog_push_apparmor_src: "{{ playbook_dir }}/../apparmor"
-
-healthlog_push_relay_uid: 65532
-healthlog_push_signer_uid: 65533
-healthlog_push_wallet_uid: 65534
-healthlog_push_gid: 65530
 
 # ----------------------------------------------------------------- wallet ---
 # Apple Wallet pass signing (docs/self-hosting.md, "Wallet passes"). true writes pass.key and pass.crt to
@@ -101,6 +95,9 @@ healthlog_push_secret_wallet_pass_cert_pem: ""
 healthlog_push_start: true
 healthlog_push_health_retries: 30
 healthlog_push_health_delay: 5
+# The health gate also fetches https://<public host>/version from the control node and wants the digest of the
+# deployed image. false for a control node that cannot reach the public name.
+healthlog_push_check_public: true
 
 # --------------------------------------------------------------- optional ---
 # Path to a task file (on the control node) included after a successful

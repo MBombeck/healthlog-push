@@ -169,7 +169,7 @@ export has been written there:
    find /srv/healthlog-push/secrets -type f -exec shred -u {} +
    shred -u /srv/healthlog-push/acme/* 2>/dev/null || true
    rm -rf /srv/healthlog-push
-   docker volume rm healthlog-push_jwt healthlog-push_jwt-refresh 2>/dev/null || true
+   docker volume rm healthlog-push_jwt healthlog-push_jwt-refresh healthlog-push_wallet-sock 2>/dev/null || true
    ```
 
 3. Delete the server and its addresses at the provider (no snapshot, no

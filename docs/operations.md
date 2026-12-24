@@ -14,7 +14,8 @@ cd /srv/healthlog-push/compose
 
 ## Deploy
 
-A deploy changes exactly one thing: the image digest. The Ansible role does every step below and refuses a
+A deploy changes the image digest, and with it the compose file and, where you load them, the AppArmor profiles
+of that release. The Ansible role does every step below and refuses a
 tag without a digest; use it ([deploy/ansible/README.md](../deploy/ansible/README.md#deploying-a-release)).
 By hand, the order is the same:
 
@@ -47,8 +48,9 @@ By hand, the order is the same:
    docker compose ps signer      # must show "healthy": a provider token younger than 60 minutes
    ```
 
-6. **Record.** `echo "$IMAGE" > /srv/healthlog-push/deployed-digest`, and check from outside:
-   `curl -s https://push.example.org/version` shows the new `imageDigest`.
+6. **Look from outside.** `curl -s https://push.example.org/version` shows the new `imageDigest`. The role does this
+   from the control node and counts it as part of the gate.
+7. **Record.** `echo "$IMAGE" > /srv/healthlog-push/deployed-digest`.
 
 If the gate fails, look at `/healthz` before rolling back. `status` depends only on the relay's own facts:
 `down` when the relay has no fresh provider token from the signer or Apple rejected a renewed one,
@@ -58,7 +60,9 @@ therefore cannot hold up a deploy through them.
 
 ## Rollback
 
-The role rolls back by itself when the gate fails. By hand: put the previous image from `deployed-digest`
+The role rolls back by itself when the gate fails. It puts back the image, not the compose file or the AppArmor
+profiles; when a release changed those, the changelog says so, and a rollback by hand takes them from the tag of
+the release you go back to. By hand: put the previous image from `deployed-digest`
 back into `HLP_IMAGE` and `HLP_IMAGE_DIGEST`, `docker compose up -d`, and run the health gate again. A
 rollback does not touch `/data`, `/export` or `/acme`.
 

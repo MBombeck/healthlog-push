@@ -34,7 +34,6 @@
     - {name: acme_account_key, value: "{{ healthlog_push_secret_acme_account_key }}"}
   no_log: true
   diff: false
-  register: healthlog_push_relay_secrets
 
 - name: Write or remove the previous token MAC key
   ansible.builtin.copy:
@@ -47,14 +46,12 @@
   when: healthlog_push_secret_token_mac_key_previous | length > 0
   no_log: true
   diff: false
-  register: healthlog_push_prev_mac
 
 - name: Remove a retired previous token MAC key
   ansible.builtin.file:
     path: "{{ healthlog_push_root }}/secrets/relay/token_mac_key_previous"
     state: absent
   when: healthlog_push_secret_token_mac_key_previous | length == 0
-  register: healthlog_push_prev_mac_removed
 
 - name: Write the APNs key for the signer
   ansible.builtin.copy:
@@ -66,7 +63,6 @@
     backup: false
   no_log: true
   diff: false
-  register: healthlog_push_signer_secret
 
 - name: Write the Wallet pass key and certificate
   when: healthlog_push_wallet_enabled | bool
@@ -92,14 +88,12 @@
         - {name: pass.crt, value: "{{ healthlog_push_secret_wallet_pass_cert_pem }}"}
       no_log: true
       diff: false
-      register: healthlog_push_wallet_secret
 
 - name: Remove the Wallet secrets while Wallet is off
   when: not (healthlog_push_wallet_enabled | bool)
   ansible.builtin.file:
     path: "{{ healthlog_push_root }}/secrets/wallet"
     state: absent
-  register: healthlog_push_wallet_secret_removed
 
 - name: Fingerprint the secrets
   # The fingerprint goes into .env and the compose environment, so compose recreates the containers
@@ -113,14 +107,6 @@
          + ([healthlog_push_secret_wallet_pass_key_pem, healthlog_push_secret_wallet_pass_cert_pem]
             if healthlog_push_wallet_enabled | bool else [])) | join('|') | hash('sha256') }}
   no_log: true
-
-- name: Remember whether a secret changed (forces a container restart)
-  ansible.builtin.set_fact:
-    healthlog_push_secrets_changed: >-
-      {{ healthlog_push_relay_secrets.changed or healthlog_push_prev_mac.changed
-         or healthlog_push_prev_mac_removed.changed or healthlog_push_signer_secret.changed
-         or (healthlog_push_wallet_secret.changed | default(false))
-         or (healthlog_push_wallet_secret_removed.changed | default(false)) }}
 
 - name: Install the compose file from the repository
   ansible.builtin.copy:
