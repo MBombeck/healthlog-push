@@ -78,8 +78,8 @@ func (r *Relay) bindLocked(s *instState, b *wire.Bind, now time.Time) (int, *bin
 	same := cur != nil && cur.InstanceID == id
 	nb := newBinding(id, kh, b.Seq, b.Env, b.Consent, today)
 	if same {
-		nb.State, nb.SoftInvalidDay, nb.LastSuccessDay = cur.State, cur.SoftInvalidDay, cur.LastSuccessDay
-		nb.AlertsToday, nb.AlertsDay = cur.AlertsToday, cur.AlertsDay
+		// The soft-invalid day stays behind: the device has just renewed the token, so its next push is a first try.
+		nb.State, nb.LastSuccessDay, nb.AlertsToday, nb.AlertsDay = cur.State, cur.LastSuccessDay, cur.AlertsToday, cur.AlertsDay
 		if bytes.Equal(cur.KeyHash, kh) { // the Live Activity consent belongs to the key that signed it
 			nb.LAConsentVersion, nb.LAConsentDay = cur.LAConsentVersion, cur.LAConsentDay
 		}

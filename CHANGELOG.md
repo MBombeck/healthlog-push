@@ -29,8 +29,8 @@ All notable changes to this project are documented in this file. The format foll
 - An admin command that could not be stored is no longer in force. `admin limits`, `pause`, `resume`,
   `registration`, `notice` and `recovery` reported the error and held until the next restart; `admin invite` gave
   out a code that was gone then.
-- A device that renews its binding on the day Apple called its token invalid keeps it. The next such answer of the
-  same day deleted it, although only one on a later day may.
+- A device that renews its binding after Apple called its token invalid starts over: the next push is sent at once,
+  as before, and a second such answer no longer deletes the binding. Only one on a later day does.
 - An opt-out statement works once. Whoever read it on its way could send it again within five minutes and end the
   binding the device had made since.
 - `admin unsuspend` puts a server back on probation for seven days. One that had registered more than a week before

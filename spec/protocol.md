@@ -951,7 +951,9 @@ the next).
 
 **Soft-invalid bindings.** A binding marked `soft_invalid` receives no push on the UTC day it failed (`429
 binding_quota`, scope `device`, retry until midnight UTC), so it gets at most one probe push per day. An
-accepted probe makes it `active` again; a second soft failure on a later day deletes it.
+accepted probe makes it `active` again; a second soft failure on a later day deletes it. A renewed binding
+statement of the device starts the count over: the next push goes out at once, and a refusal of it is again the
+first one.
 
 **Apple throttling across the relay.** When more than 2 % of all sends in the last five minutes (at least 50
 sends) end with `429 TooManyRequests`, silent pushes are switched off for every instance for 15 minutes

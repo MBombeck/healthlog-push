@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -309,26 +310,42 @@ func TestWithheldStatementCannotLiftOptOut(t *testing.T) {
 	}
 }
 
-// TestRebindKeepsTheSoftInvalidDay: a binding that Apple called invalid today and that the device renews is not
-// deleted by the next such answer of the same day; only one on a later day does that.
-func TestRebindKeepsTheSoftInvalidDay(t *testing.T) {
+// TestRebindStartsTheSoftInvalidCountOver: a device that renews a binding Apple called invalid gets its next push
+// at once. If Apple accepts it, the binding is active. If Apple refuses it, that counts as the first such answer:
+// no more pushes that day, and only a refusal on a later day deletes the binding.
+func TestRebindStartsTheSoftInvalidCountOver(t *testing.T) {
 	h := newHarness(t)
 	i := h.register()
-	d := newDevice(0x91)
-	i.activate(d)
-	h.apns.setAnswer(func(string, apnsReq) (int, string) { return 400, "BadDeviceToken" })
-	if res := i.push1(alertItem("b1", d)); res.Result != "soft_invalid" {
-		t.Fatalf("first: %+v", res)
+	good, bad := newDevice(0x91), newDevice(0x93)
+	i.activate(good)
+	i.activate(bad)
+	refuse := func(string, apnsReq) (int, string) { return 400, "BadDeviceToken" }
+	h.apns.setAnswer(refuse)
+	for n, d := range []*device{good, bad} {
+		if res := i.push1(alertItem("first"+strconv.Itoa(n), d)); res.Result != "soft_invalid" {
+			t.Fatalf("first: %+v", res)
+		}
 	}
 	h.clk.Add(time.Second)
-	if rp := i.bind(d); rp.Status != http.StatusOK {
-		t.Fatalf("rebind: %d %s", rp.Status, rp.Raw)
+	for _, d := range []*device{good, bad} {
+		if rp := i.bind(d); rp.Status != http.StatusOK {
+			t.Fatalf("rebind: %d %s", rp.Status, rp.Raw)
+		}
 	}
-	if res := i.push1(alertItem("b2", d)); res.Error != "binding_quota" {
-		t.Errorf("second push of the day: %+v", res)
+	h.apns.setAnswer(func(string, apnsReq) (int, string) { return 200, "" })
+	if res := i.push1(alertItem("ok", good)); res.Result != "accepted" || h.state(good) != store.StateActive {
+		t.Errorf("accepted after the rebind: %+v, binding %q", res, h.state(good))
 	}
-	if h.state(d) != store.StateSoftInvalid {
-		t.Fatalf("the binding is %q", h.state(d))
+	h.apns.setAnswer(refuse)
+	if res := i.push1(alertItem("a2", bad)); res.Result != "soft_invalid" || h.state(bad) != store.StateSoftInvalid {
+		t.Errorf("refused after the rebind: %+v, binding %q", res, h.state(bad))
+	}
+	if res := i.push1(alertItem("a3", bad)); res.Error != "binding_quota" {
+		t.Errorf("another push on the day of the refusal: %+v", res)
+	}
+	h.clk.Add(24 * time.Hour)
+	if res := i.push1(alertItem("a4", bad)); res.Result != "soft_invalid" || h.state(bad) != "" {
+		t.Errorf("refused on a later day: %+v, binding %q", res, h.state(bad))
 	}
 }
 
