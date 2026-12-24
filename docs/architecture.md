@@ -63,7 +63,8 @@ flowchart LR
 - **Leaving needs nobody's help.** The app can leave a server directly (`DELETE /v1/bindings/self`). The pair
   is then blocked for 12 months, and only the same device can lift the block with a newly signed binding
   statement. The binding key stays pinned to the token for the same time, so another server cannot bind the
-  token without a challenge that only the device can answer.
+  token without a challenge that only the device can answer. This holds for a binding the app's own key signed;
+  a server that made up a key of its own is a limit of the design ([threat-model.md](threat-model.md#hostile-instance-operator)).
 
 What the design cannot do is stated just as plainly. The relay sees metadata, and time patterns can reveal
 health behaviour, for example when a dose was recorded on another device. Whoever holds the APNs key (the

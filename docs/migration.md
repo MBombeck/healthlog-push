@@ -15,8 +15,10 @@ Example values: public name `push.example.org`, old host `203.0.113.10` /
 | Image | The same digest, deployed by the Ansible role, verified again by cosign |
 | Relay identity key, token MAC keys, ACME account key | From the secret store, same values. Pinned relay keys and token MACs stay valid. |
 | APNs key | From the secret store, into the signer path only |
+| Wallet pass key and certificate, if Wallet is on | From the secret store, into the wallet path only |
 | Instance registry (suspended and revoked instances with tier and reason), device opt-out blocks, opt-out key pins and operator token blocks | `/srv/healthlog-push/export/registry.json`, the only file copied from the old host. It is signed with the relay identity key for the public name, so the new host must use the same identity key and `HLP_PUBLIC_HOST`; otherwise the import fails and the relay does not start |
 | bbolt database (`/data`) | **Not moved.** The new host starts with an empty `/data`. |
+| Wallet signing ledger (in `/data`) | **Not moved.** Which server had a pass signed before the move can no longer be looked up on the new host. Keep the old `/data` offline for the ledger's 400 days if you need that. |
 | TLS certificate and key (`/acme`) | **Not moved.** The new host obtains a fresh certificate via TLS-ALPN-01. |
 | Device bindings | **Not moved.** They return through the rebind path. |
 
@@ -34,7 +36,8 @@ else under `secrets/` or `acme/`, from the old disk.
    changes.
 3. Check that the secret store holds the current relay identity key, token
    MAC key (and the previous one if a rotation is in progress), ACME account
-   key, APNs key, key id and team id.
+   key, APNs key, key id and team id, and with Wallet on the pass key and
+   certificate.
 4. Check the last daily export on the old host:
    `ls -l /srv/healthlog-push/export/registry.json`.
 
@@ -188,7 +191,7 @@ the provider deletes the volume.
 
 - [ ] TTL lowered at least one old TTL in advance
 - [ ] Live digest and tag noted from `/version`
-- [ ] Secret store holds all relay and signer values
+- [ ] Secret store holds all relay, signer and Wallet values
 - [ ] New host provisioned with the role, same digest, cosign verification green
 - [ ] New host prepared with `healthlog_push_start=false`, `/data` empty
 - [ ] Final `admin export` on the old host, old relay stopped

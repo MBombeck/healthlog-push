@@ -8,9 +8,9 @@ names its source; the benchmarks and the load test are in the repository and run
 | Figure | Value | Source |
 |---|---|---|
 | Relay work for one push, end to end on loopback | p50 0.3 ms, p99 0.8 ms (one CPU) | `BenchmarkPushEndToEnd`, below |
-| Apple's answer to the relay, hosted relay | p50 about 0.13 s, p90 about 0.23 s, p99 about 0.8 s | `hlp_delivery_latency_seconds`, one week, below |
+| Apple's answer to the relay, hosted relay | 98 % within 0.15 s, 99.6 % within 0.25 s | `hlp_delivery_latency_seconds`, eleven days, below |
 | Capacity, one relay | about 1,900 push items per second with Apple at 130 ms | load test, below |
-| Hosted relay limit | 6,000 push items per minute (100 per second) | `GlobalMax` in `internal/relay/config.go` |
+| Hosted relay limit | five times the busiest minute of the last seven days, at least 600 and at most 6,000 push items per minute; all probation instances together a tenth of it, 60 to 600 | `globalLimit` and `probationLimit` in `internal/relay/push_limits.go` |
 | Apple to the iPhone | not under the relay's control, and Apple gives no delivery-time guarantee | |
 
 The relay is nowhere the slow part. A push spends almost all of its time on the way to Apple and in
@@ -113,17 +113,17 @@ The CPU and memory figures include the simulated servers, which sign every reque
 answer, and the fake Apple, which checks an ES256 token on every request. The ceiling is the 256 send
 workers divided by Apple's answer time: 256 / 0.133 s is about 1,920 items per second, and that is what
 the second run reaches. Beyond it the queue holds up to two seconds of work, the request time grows, and
-work that would wait longer is refused with `queue_full` instead of piling up. The hosted relay's global
-limit of 100 items per second is a twentieth of that ceiling.
+work that would wait longer is refused with `queue_full` instead of piling up. The highest the
+hosted relay's global limit can get, 100 items per second, is a twentieth of that ceiling. The runs are too short to
+fill the table of recent results, 200,000 entries, so they say nothing about memory under a load that lasts.
 
 ## The hosted relay
 
 `hlp_delivery_latency_seconds` is the time from the relay accepting an item to Apple's answer, in coarse
-buckets ([transparency.md](transparency.md)). Over the week to 2026-11-24, a small sample of under a hundred
-deliveries: none below 0.1 s, most between 0.1 and 0.15 s, so a median of about 0.13 s, a 90th percentile
-of about 0.23 s and a 99th of about 0.8 s. Apple refused none. The floor of about 0.13 s is one round trip
-to North America. The tail from 0.25 s on matches a new connection to Apple, which costs two or three more
-round trips; `hlp_apns_connections_total` now counts how often that happens.
+buckets ([transparency.md](transparency.md)). From 2026-12-11 to 2026-12-22 it counted 1,935 answers: 98.1 %
+within 0.15 s, 99.6 % within 0.25 s and all within 0.5 s. The floor of about 0.13 s is one round trip to North
+America. The tail from 0.25 s on matches a new connection to Apple, which costs two or three more round trips;
+`hlp_apns_connections_total` counts how often that happens.
 
 A relay can publish such figures as day aggregates once three or more servers use it
 ([api.md](api.md#get-stats)).
@@ -132,7 +132,7 @@ A relay can publish such figures as day aggregates once three or more servers us
 
 - They say nothing about how long Apple takes to reach a device; that is Apple's, and it varies with the
   device's network and power state.
-- The benchmarks run on loopback on a fast desktop CPU. The hosted relay runs on one shared virtual CPU,
-  which is slower per core; the one-CPU columns are the closer guide.
+- The benchmarks run on loopback on a fast desktop CPU. The hosted relay's container may use one of the
+  two shared virtual CPUs of its host, which are slower per core; the one-CPU columns are the closer guide.
 - The load test keeps its test clock still, so no nonce leaves the replay window during a run, and it
   refuses a rate and a duration that would need more than the 2,000 nonces the relay keeps per server.

@@ -39,19 +39,18 @@ in [transparency.md](docs/transparency.md), and tests fail when code and lists d
 
 The Apple topic is fixed when the relay starts and every payload is built from constants, so no server can
 make the relay deliver to another app or show text of its own. A server can reach a device only after the
-HealthLog app on that device has signed a binding with its own key, and the app can leave a server
-directly, without that server. A Wallet pass the relay signs carries the HealthLog icon and logo, pinned
+HealthLog app on that device has signed a binding with its own key, and the app can leave such a binding
+directly, without that server ([limits of this](docs/threat-model.md#hostile-instance-operator)). A Wallet pass the relay signs carries the HealthLog icon and logo, pinned
 by hash; its texts come from the server that built it, which the relay records by manifest hash for 400
 days and can block from Wallet.
 
 ## Fast from anywhere, hosted in Germany
 
 As far as can be seen from outside, Apple's push API answers from North America, so every push crosses the
-Atlantic once, wherever a relay stands. On the hosted relay Apple answered in about 0.13 s at the median
-and 0.23 s at the 90th percentile over the week to 2026-11-24 (`hlp_delivery_latency_seconds`, a small
-sample). The relay's own work on a push is about 0.3 ms (`BenchmarkPushEndToEnd`, one CPU), and one relay
-handles about 1,900 push items per second with Apple at 130 ms (load test; the hosted relay caps itself at
-100). Adding the round trip to Frankfurt ([WonderNetwork](https://wondernetwork.com/pings/Frankfurt)), a
+Atlantic once, wherever a relay stands. On the hosted relay Apple answered 98 % of 1,935 pushes within
+0.15 s in the eleven days to 2026-12-22; the current figures are at
+[/stats](https://push.healthlog.dev/stats). The relay's own work on a push is about 0.3 ms (`BenchmarkPushEndToEnd`, one CPU), and one relay
+handles about 1,900 push items per second with Apple at 130 ms (load test; the hosted relay's own limit follows its traffic and is far lower). Adding the round trip to Frankfurt ([WonderNetwork](https://wondernetwork.com/pings/Frankfurt)), a
 HealthLog server in New York gets Apple's answer after about 0.22 s on a warm connection, one in Sydney
 after about 0.38 s. Method, commands and every figure: [docs/performance.md](docs/performance.md).
 
