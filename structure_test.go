@@ -7,7 +7,6 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -246,32 +245,6 @@ func TestDurationsDoNotGoThroughTheWallClock(t *testing.T) {
 	for _, f := range goFiles(t) {
 		if strings.HasPrefix(f.path, "internal/relay/") && strings.Contains(f.src, "time.Now().UnixNano()") {
 			t.Errorf("%s stores a clock reading in nanoseconds; use uptime", f.path)
-		}
-	}
-}
-
-// TestTextRules: no em dash, en dash, arrow or middle dot in any tracked text file.
-func TestTextRules(t *testing.T) {
-	out, err := exec.Command("git", "ls-files", "--cached", "--others", "--exclude-standard").Output()
-	if err != nil {
-		t.Skip("git not available")
-	}
-	files := strings.Fields(string(out))
-	if len(files) < 20 {
-		t.Fatalf("only %d files listed", len(files))
-	}
-	for _, p := range files {
-		if strings.HasPrefix(p, "spec/vectors/") || strings.Contains(p, "/testdata/fuzz/") || p == "scripts/check-text.sh" || p == "go.sum" {
-			continue
-		}
-		b, err := os.ReadFile(p)
-		if err != nil {
-			continue
-		}
-		for _, r := range []string{string(rune(0x2014)), string(rune(0x2013)), string(rune(0x2192)), string(rune(0x00b7))} {
-			if strings.Contains(string(b), r) {
-				t.Errorf("%s contains %q", p, r)
-			}
 		}
 	}
 }

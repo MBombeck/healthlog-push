@@ -33,23 +33,36 @@ jobs:
         run: go build -mod=readonly -trimpath ./...
       - name: Vet
         run: go vet ./...
+      # Statement coverage across all packages, with a floor. The figure goes into the run summary.
       - name: Test
-        run: go test -race -count=1 ./...
+        run: |
+          set -euo pipefail
+          go test -race -count=1 -coverpkg=./... -coverprofile=cover.out ./...
+          total=$(go tool cover -func=cover.out | awk '/^total:/ {sub("%","",$3); print $3}')
+          echo "statement coverage: ${total} %" | tee -a "$GITHUB_STEP_SUMMARY"
+          awk -v t="$total" 'BEGIN { exit (t + 0 >= 80.0) ? 0 : 1 }' \
+            || { echo "::error::statement coverage ${total} % is below 80 %"; exit 1; }
       # Smoke runs only: shared runners are too noisy for figures (docs/performance.md). They fail when a
       # benchmark or the load test breaks.
       - name: Benchmarks (100 iterations each)
         run: go test -run '^$' -bench . -benchtime 100x ./...
       - name: Load test (10 servers, 5 s)
         run: go test -tags load -run TestLoad -count=1 -v ./internal/relay -load.instances=10 -load.duration=5s
-      # Statement coverage across all packages, with a floor. The figure goes into the run summary.
-      - name: Coverage
-        run: |
-          set -euo pipefail
-          go test -count=1 -coverpkg=./... -coverprofile=cover.out ./...
-          total=$(go tool cover -func=cover.out | awk '/^total:/ {sub("%","",$3); print $3}')
-          echo "statement coverage: ${total} %" | tee -a "$GITHUB_STEP_SUMMARY"
-          awk -v t="$total" 'BEGIN { exit (t + 0 >= 80.0) ? 0 : 1 }' \
-            || { echo "::error::statement coverage ${total} % is below 80 %"; exit 1; }
+
+  lint:
+    name: golangci-lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0
 
   dco:
     name: DCO sign-off

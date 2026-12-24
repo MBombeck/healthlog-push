@@ -96,8 +96,10 @@ signature or provenance fails the commands above.
   commit SHA. The comment above the job in `release.yml` records the commit the tag pointed to when it was
   adopted.
 - **Least privilege.** Every workflow starts with no token permissions and each job asks for what it needs.
-  The jobs that generate the SBOMs and build the binaries cannot sign, and the image provenance is signed in a separate reusable
-  workflow, so the build job cannot produce a provenance that verifies.
+  The jobs that build the image and the binaries and generate the SBOMs cannot sign, and the image provenance is
+  signed in a separate reusable workflow, so the build job cannot produce a provenance that verifies. From
+  v1.0.15 on, an image is signed, attested and tagged `latest` only after the vulnerability scan has passed and
+  its binaries are byte for byte those of the release.
 - **Tags.** A release starts when a `vX.Y.Z` tag is pushed, which needs write access to the repository. A
   ruleset protects `v*` tags from update and deletion, so a published tag cannot be moved to other code, and
   the workflow refuses a tag that does not point to a commit on `main`. From the release after v1.0.3 on,
@@ -105,7 +107,7 @@ signature or provenance fails the commands above.
   tag as verified, and `git tag -v vX.Y.Z` checks it with an allowed-signers file built from the maintainer's
   public signing keys (`https://api.github.com/users/MBombeck/ssh_signing_keys`). The tags v1.0.0 to v1.0.3
   are unsigned lightweight tags.
-- **The `release` environment.** The job that builds, pushes and signs the image runs in the `release`
+- **The `release` environment.** The job that builds and pushes the image runs in the `release`
   environment, which accepts only `v*` tags, and every later job depends on that job. The environment has no
   required reviewer; no manual approval is part of a release.
 - **Signatures bound to the workflow.** The image and `SHA256SUMS` are signed keyless with cosign. The

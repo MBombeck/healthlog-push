@@ -48,7 +48,7 @@ when it signs.
 | Tool | Where | Purpose |
 |---|---|---|
 | `actions/checkout`, `actions/setup-go`, `actions/setup-node` | all workflows | check out, install Go from `go.mod`, install Node 22 |
-| `golangci-lint` v2.15.0 (`golangci/golangci-lint-action`) | `lint.yml` | linters, configured in `.golangci.yml` |
+| `golangci-lint` v2.15.0 (`golangci/golangci-lint-action`) | `ci.yml` | linters, configured in `.golangci.yml` |
 | `golang.org/x/vuln/cmd/govulncheck` v1.10.0 | `ci.yml` | known vulnerabilities in reachable code |
 | Go fuzzing (`go test -fuzz`) | `ci.yml` | every `Fuzz` target for 20 seconds, starting from the corpus committed under `testdata/fuzz`; the job fails if none is found |
 | Node 22, no npm packages | `ci.yml` | `spec/tools/check-vectors.mjs` regenerates and checks the test vectors with `node:crypto` only |

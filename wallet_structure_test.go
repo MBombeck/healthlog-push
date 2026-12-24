@@ -42,35 +42,59 @@ func TestWalletPassKeyReadOnlyByTheWalletProcess(t *testing.T) {
 	}
 }
 
-// TestComposeWalletHasNoNetwork: in the compose file the wallet service has no network, its own user,
-// read-only root, no capabilities, is off by default (a profile), and only it mounts the pass key; the
-// relay mounts the socket volume but never the wallet secrets.
-func TestComposeWalletHasNoNetwork(t *testing.T) {
+// TestComposeKeepsTheProcessesApart: each service of the compose file has its own user and only its own secrets,
+// the two that hold a key have no network, and all of them take the shared hardening. Wallet is off by default
+// (a profile); the relay mounts its socket volume.
+func TestComposeKeepsTheProcessesApart(t *testing.T) {
 	b, err := os.ReadFile("deploy/compose/compose.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	services := splitServices(t, string(b))
-	w, r := services["wallet"], services["relay"]
-	if w == "" || r == "" || services["signer"] == "" {
-		t.Fatalf("services not found (%d parsed)", len(services))
-	}
-	for _, want := range []string{"network_mode: none", `profiles: ["wallet"]`, `user: "65534:65530"`, "<<: *hardening",
-		"target: /run/secrets/wallet", "read_only: true", "target: /run/wallet", `"healthcheck", "--wallet"`} {
-		if !strings.Contains(w, want) {
-			t.Errorf("wallet service lacks %q", want)
+	secrets := regexp.MustCompile(`target: /run/secrets/([a-z]+)\n +read_only: true`)
+	for name, want := range map[string][]string{
+		"signer": {"network_mode: none", `user: "65533:65530"`},
+		"wallet": {"network_mode: none", `user: "65534:65530"`, `profiles: ["wallet"]`, "target: /run/wallet", `"healthcheck", "--wallet"`},
+		"relay":  {`user: "65532:65530"`, "HLP_WALLET_DIR: ${HLP_WALLET_DIR:-}", "target: /run/wallet", "target: /run/jwt\n        read_only: true"},
+	} {
+		s := services[name]
+		for _, w := range append(want, "<<: *hardening", "no-new-privileges:true") {
+			if !strings.Contains(s, w) {
+				t.Errorf("service %s lacks %q", name, w)
+			}
+		}
+		if m := secrets.FindAllStringSubmatch(s, -1); len(m) != 1 || m[0][1] != name || strings.Count(s, "/secrets/") < 2 {
+			t.Errorf("service %s mounts the secrets %v, want only its own, read-only", name, m)
+		}
+		for other := range services {
+			if other != name && strings.Contains(s, "secrets/"+other) {
+				t.Errorf("service %s names the secrets of %s", name, other)
+			}
 		}
 	}
-	for _, s := range []string{r, services["signer"]} {
-		if strings.Contains(s, "secrets/wallet") {
-			t.Error("another service mounts the wallet secrets")
+	if len(services) != 3 || !strings.Contains(string(b), "read_only: true\n  cap_drop:\n    - ALL") {
+		t.Errorf("%d services, or the shared hardening block changed", len(services))
+	}
+}
+
+// TestReleaseIsSignedLast: the deployment role starts what is signed, so the release workflow signs an image, and
+// moves the tag latest to it, only after the scan and the comparison of its binaries.
+func TestReleaseIsSignedLast(t *testing.T) {
+	b, err := os.ReadFile(".github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	signs := 0
+	for _, job := range regexp.MustCompile(`(?m)^  [a-z-]+:$`).Split(string(b), -1) {
+		if strings.Contains(job, "cosign sign --yes") || strings.Contains(job, ":latest") {
+			signs++
+			if !strings.Contains(job, "needs: [image, scan, same-binary]") {
+				t.Error("an image is signed or tagged latest without waiting for the scan and the comparison")
+			}
 		}
 	}
-	if !strings.Contains(r, "HLP_WALLET_DIR: ${HLP_WALLET_DIR:-}") || !strings.Contains(r, "target: /run/wallet") {
-		t.Error("the relay's Wallet switch is not off by default, or it lacks the socket volume")
-	}
-	if !strings.Contains(string(b), "read_only: true\n  cap_drop:\n    - ALL") {
-		t.Error("the shared hardening block changed")
+	if signs != 1 {
+		t.Errorf("%d jobs sign or tag latest, want 1", signs)
 	}
 }
 
