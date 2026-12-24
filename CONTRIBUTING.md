@@ -45,15 +45,8 @@ The container image builds with:
 docker build -t healthlog-push:dev .
 ```
 
-The release pipeline (multi-arch build, signature, SBOM and provenance attestations, signed binary checksums,
-and their verification) is rehearsed locally against a throwaway registry and key with:
-
-```sh
-scripts/release-dry-run.sh [version]
-```
-
-It needs docker with buildx, cosign, syft, crane and Go. Run it before tagging a release; what a real
-release produces and how to verify it is in [docs/release-verification.md](docs/release-verification.md).
+What a release produces and how to verify it is in
+[docs/release-verification.md](docs/release-verification.md).
 
 ## Coding style
 

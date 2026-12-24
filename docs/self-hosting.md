@@ -31,8 +31,7 @@ So:
   ends to `<topic>.push-type.liveactivity`.
 - A released image, pinned by digest and verified ([release-verification.md](release-verification.md)).
 
-The Ansible roles in [deploy/ansible/](../deploy/ansible/README.md) turn a fresh Ubuntu 24.04 host into a
-relay host and deploy verified releases. The steps below are the same contract by hand.
+The Ansible role in [deploy/ansible/](../deploy/ansible/README.md) deploys verified releases onto such a host. The steps below are the same contract by hand.
 
 ## Keys and secrets
 
@@ -258,9 +257,8 @@ table inet hlp {
 }
 ```
 
-Outbound, the relay needs tcp/443 (APNs, ACME, the image registry), DNS and NTP. Restrict the rest if you
-can. The full rule set with egress filtering is `deploy/ansible/roles/firewall/templates/nftables.conf.j2`;
-it limits outbound traffic by port, not by destination.
+Outbound, the relay (user 65532) needs tcp/443 (APNs, ACME) and DNS, and the host tcp/443 for the image registry
+and NTP. Restrict the rest if you can. The signer and the wallet process have no network.
 Keep administrative access on a private management network or VPN of your choice rather than on the public
 interface.
 

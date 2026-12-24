@@ -157,7 +157,7 @@ trail) are described in [hardening.md](hardening.md).
 Root on the host has everything, including the APNs key file. The separation into two containers does not
 help against that. The countermeasures are outside the code: a single-purpose host, key-only administrative
 access over a private management network, no provider snapshots, secrets only from a secret store, core
-dumps and swap off ([deploy/ansible/README.md](../deploy/ansible/README.md)). After a suspected host
+dumps and swap off ([hardening.md](hardening.md)). After a suspected host
 compromise, revoke the APNs key in the Apple developer account and rebuild
 ([operations.md](operations.md#incident-and-breach)).
 

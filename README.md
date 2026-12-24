@@ -90,7 +90,7 @@ cd /srv/healthlog-push/compose && docker compose up -d
 ```
 
 The relay listens on 8443, so redirect 443 to it. Keys, file layout, firewall, AppArmor and every setting: [docs/self-hosting.md](docs/self-hosting.md),
-Ansible roles: [deploy/ansible](deploy/ansible/README.md), day-to-day: [docs/operations.md](docs/operations.md).
+Ansible role: [deploy/ansible](deploy/ansible/README.md), day-to-day: [docs/operations.md](docs/operations.md).
 
 ## Documentation
 

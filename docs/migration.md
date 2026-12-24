@@ -40,9 +40,8 @@ else under `secrets/` or `acme/`, from the old disk.
 
 ## Provision the new host
 
-5. Create the new host. Apply the same cloud firewall rules
-   (see `deploy/ansible/README.md`), with the temporary bootstrap SSH rule if
-   you need it.
+5. Create the new host with Docker and the same firewall rules as the old one
+   ([self-hosting.md](self-hosting.md#firewall)).
 6. Add it to the inventory with its own `ansible_host`, and run the full
    playbook with the same `healthlog_push_image` and
    `healthlog_push_release_tag` as the old host, but without starting the

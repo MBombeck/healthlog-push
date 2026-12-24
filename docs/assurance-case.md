@@ -82,7 +82,7 @@ The principles are those of Saltzer and Schroeder. For each one: what the design
 | Hard-coded or leaked credentials | Keys are files outside the image and the repository ([key-ceremony.md](key-ceremony.md)). The repository has no stored secrets; GitHub secret scanning and push protection are on. |
 | Resource exhaustion | Header, body and connection limits, per-address registration limits, a fair queue with admission control (F1 to F4). |
 | Vulnerable or malicious dependencies | Two direct modules, each justified in writing; `go mod verify`, `govulncheck` and Dependabot; base images and actions pinned by digest or commit ([dependencies.md](dependencies.md)). |
-| Tampered build or release | Signed image and checksums, SBOM and provenance attestations, protected release tags, a reproducible binary build checked in the release rehearsal ([release-verification.md](release-verification.md)). |
+| Tampered build or release | Signed image and checksums, SBOM and provenance attestations, protected release tags, a CI job that builds every change both ways and compares the binaries ([release-verification.md](release-verification.md)). |
 | Server-side request forgery | The relay opens connections only to Apple and to the certificate authority. No caller can name a host. |
 
 ## 6. Evidence that the argument stays true

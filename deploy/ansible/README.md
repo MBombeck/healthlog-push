@@ -1,16 +1,17 @@
 # Deploying healthlog-push with Ansible
 
-This directory turns a fresh Ubuntu 24.04 host into a single-purpose
-healthlog-push relay host and deploys a signed release onto it. It is written
-for a small cloud VM and contains nothing provider-specific; the cloud
-firewall table further down uses plain rules that any provider firewall can
-express.
+This directory deploys a signed release onto a Linux host that already runs
+Docker with the compose plugin. The host itself is yours to set up: its
+accounts, its updates, its firewall. What the relay needs from the firewall
+(443 redirected to 8443, a short list of outbound ports) is in
+[docs/self-hosting.md](../../docs/self-hosting.md#firewall), and how the host of
+the hosted relay is set up in [docs/hardening.md](../../docs/hardening.md).
 
-The runtime contract the roles follow (paths, users, ports, health) is the
+The runtime contract the role follows (paths, users, ports, health) is the
 same one the compose file in `deploy/compose/compose.yaml` encodes. The role
 copies that exact file to the host; there is no second copy.
 
-## What the roles do
+## What the role does
 
 | Role | Does |
 |---|---|
@@ -22,7 +23,7 @@ copies that exact file to the host; there is no second copy.
 ## Requirements on the control node
 
 - `ansible-core` 2.16 or newer. Only `ansible.builtin` modules are used.
-- SSH access to the host as described under Bootstrap.
+- SSH access to the host, with `become`.
 - Your secret store, reachable from the control node.
 
 ## Files you create (not committed)
@@ -71,96 +72,10 @@ fails if the include list ever contains anything other than the export path.
 Do not take provider snapshots of this host: a snapshot contains every
 secret. Rebuilding runs through this playbook and the export.
 
-## Bootstrap
-
-SSH must stay reachable for you at every step. The `base` role refuses to run
-unless `ssh_allowed_interfaces` or `ssh_allowed_cidrs` is set, and the
-`firewall` role refuses if a named interface does not exist yet.
-
-1. Create the host with your SSH key. In the cloud firewall, allow tcp/22
-   temporarily from your current address only.
-2. Set `ssh_allowed_cidrs` to that address (and, if you use one, the
-   management network or VPN in `ssh_allowed_interfaces` once it is up).
-3. First run as root:
-   `ansible-playbook -i inventory.yml site.yml -u root`
-   Root login is disabled by this run; from now on connect as one of
-   `base_admin_users`.
-4. Once your management path works, remove the bootstrap CIDR, rerun with
-   `--tags base,firewall`, and remove the temporary tcp/22 rule from the
-   cloud firewall.
-
-### Firewall dead-man switch
-
-When the rule set changes, the handler first schedules a restore of the
-previous `/etc/nftables.conf` (`systemd-run --on-active=120`), reloads
-nftables, then opens a fresh TCP connection to the SSH port from the control
-node. Only when that succeeds is the restore cancelled. If you lock yourself
-out, the old rules come back by themselves after `firewall_rollback_seconds`.
-
-## Firewall policy
-
-Inbound:
-
-| Traffic | Rule |
-|---|---|
-| tcp/443, IPv4 and IPv6 | redirected to 8443 in `prerouting`; 8443 accepted only with `ct status dnat` |
-| ICMP | echo, unreachable, time exceeded, parameter problem (rate limited) |
-| ICMPv6 | the same plus packet too big and neighbour discovery (required for IPv6) |
-| tcp/22 | only from `ssh_allowed_interfaces` and `ssh_allowed_cidrs` |
-| established, related, loopback | accepted |
-| DHCP replies | accepted when `firewall_allow_dhcp` (cloud IPv4 uses DHCP) |
-| everything else | dropped and counted |
-
-Egress:
-
-| Traffic | Why |
-|---|---|
-| tcp/443 | APNs, ACME TLS-ALPN-01, image registry, signature log, HTTPS package repositories |
-| udp/53, tcp/53 | DNS |
-| udp/123 | NTP |
-| tcp/80 for uid `_apt` only | Ubuntu mirrors |
-| `healthlog_push_mgmt_vpn_egress` | whatever your management VPN needs (default: nothing) |
-| `healthlog_push_egress_receivers` | your log and metric receivers, by address and port (default: nothing) |
-| 169.254.169.254 tcp/80 | only when `firewall_allow_cloud_metadata`, and only for uid 0 |
-| ICMP, ICMPv6 | errors, echo, neighbour discovery |
-| everything else | dropped and counted |
-
-The limit is by port, not by destination: tcp/443, DNS and NTP are open to any address for every process on
-the host.
-
-No rule logs packets. Drops go to named counters only:
-`nft list counters table inet healthlog_push`.
-
-## Cloud firewall
-
-Run the provider firewall in front of the host firewall. The host rules work
-on any provider; the cloud rules keep scans off the host in the first place.
-This repository does not call the provider API. The rule names below are
-meant to be reused as they are in your infrastructure code.
-
-| Name | Direction | Protocol | Port | Source / destination |
-|---|---|---|---|---|
-| `hlp-in-https` | in | tcp | 443 | `0.0.0.0/0`, `::/0` |
-| `hlp-in-icmp` | in | icmp | | `0.0.0.0/0`, `::/0` |
-| `hlp-out-https` | out | tcp | 443 | `0.0.0.0/0`, `::/0` |
-| `hlp-out-http` | out | tcp | 80 | `0.0.0.0/0`, `::/0` (the host limits it to `_apt`) |
-| `hlp-out-dns-udp` | out | udp | 53 | `0.0.0.0/0`, `::/0` |
-| `hlp-out-dns-tcp` | out | tcp | 53 | `0.0.0.0/0`, `::/0` |
-| `hlp-out-ntp` | out | udp | 123 | `0.0.0.0/0`, `::/0` |
-| `hlp-out-icmp` | out | icmp | | `0.0.0.0/0`, `::/0` |
-| `hlp-out-mgmt-vpn` | out | per `healthlog_push_mgmt_vpn_egress` | | only if you use one |
-| `hlp-out-receivers` | out | per `healthlog_push_egress_receivers` | | receiver addresses only |
-
-There is no inbound SSH rule: administrative access runs only over a private
-management network. Add a temporary `hlp-in-ssh-bootstrap` rule for the
-first run and remove it afterwards. Once an outbound rule exists, the cloud
-firewall drops all other outbound traffic, which is the intent. DHCP and the
-metadata service are not filtered by the cloud firewall.
-
 ## Deploying a release
 
 ```sh
-ansible-playbook -i inventory.yml site.yml --tags healthlog_push \
+ansible-playbook -i inventory.yml site.yml \
   -e healthlog_push_image=ghcr.io/mbombeck/healthlog-push@sha256:<digest> \
   -e healthlog_push_release_tag=vX.Y.Z \
   -e @secrets.vault.yml --ask-vault-pass

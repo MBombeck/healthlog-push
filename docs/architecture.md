@@ -115,7 +115,7 @@ internal/notice/       the texts served at /privacy, /terms, /.well-known/securi
 internal/admin/        operator command line over the admin socket
 spec/                  protocol specification, test vectors and their tools
 deploy/compose/        compose file for relay, signer and the optional wallet process
-deploy/ansible/        host provisioning and verified deployment
+deploy/ansible/        verified deployment
 keys/                  the published identity keys of the hosted relay, checked by a test
 docs/                  everything else: operations, privacy, terms, threat model, self-hosting, API
 structure_test.go      structural rules about the code base itself
