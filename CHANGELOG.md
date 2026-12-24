@@ -16,8 +16,9 @@ All notable changes to this project are documented in this file. The format foll
 ### Changed
 
 - The Ansible role waits until `https://<public host>/version`, fetched from the control node, shows the digest of
-  the deployed image. A release with a broken certificate or redirect passed before.
-  `healthlog_push_check_public: false` turns it off.
+  the deployed image. A release with a broken certificate or redirect passed before. The check is on by default: from
+  a control node that cannot reach the public name, a healthy release is rolled back too. Set
+  `healthlog_push_check_public: false` there.
 - `hlp_requests_total` no longer counts the container's own health check, which was half of it.
 - The privacy notice (version 1.6) and the terms (version 1.2) say what the direct opt-out and the withdrawal of
   the Live Activity consent cannot do against a server that made up a key of its own, that Wallet signing is in

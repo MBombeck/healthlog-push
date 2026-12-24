@@ -1325,7 +1325,7 @@ no field for a raw device token, an address, or a push class per instance.
 
 | Record | Key | Fields |
 |---|---|---|
-| instance | instance id | Ed25519 public key, tier, reason of a suspension or revocation (closed set) and its day, creation day, last contact week, device limit, first delivery day, last rotation day, quiet-since day, last delivery day, flagged day, Wallet block |
+| instance | instance id | Ed25519 public key, tier, reason of a suspension or revocation (closed set), day of the last suspension, revocation or unsuspend, creation day, last contact week, device limit, first delivery day, last rotation day, quiet-since day, last delivery day, flagged day, Wallet block |
 | instance key index | hex public key | instance id |
 | binding | HMAC-SHA256 of the raw token under the token MAC key | instance id, SHA-256 of the binding key, `seq`, environment, state (`provisional`, `active`, `soft_invalid`), binding day, last-used week, last success day, soft-invalid day, consent text version, consent day, alerts today and their day, Live Activity consent text version and day (empty without that consent) |
 | blocked pair (`blocked_pairs`) | SHA-256("hl-blocked-pair\n" ‖ token MAC ‖ "\n" ‖ instance id) | JSON: day of the opt-out, SHA-256 of the binding key that opted out, the `seq` of the binding it left |

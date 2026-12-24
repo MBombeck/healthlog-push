@@ -47,7 +47,8 @@ never reads, and reaches Apple only through a tunnel of the relay that dials App
 else, with TLS from the Wallet component to Apple.
 
 **Kernel.** Kernel lockdown (integrity mode), restricted kernel pointers and logs, unprivileged BPF disabled, no IP
-forwarding, strict reverse-path filtering, core dumps disabled, unused filesystems and USB storage blocked.
+forwarding, strict reverse-path filtering, core dumps disabled, unused filesystems and USB storage blocked. The host
+has no swap, and the compose file allows the containers none.
 
 **Updates.** Security updates install automatically every day, including extended security maintenance for the
 wider package set. Kernel security fixes are applied to the running kernel through live patching. All other updates and a reboot, when one is due, wait for
