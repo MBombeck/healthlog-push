@@ -229,6 +229,9 @@ docker compose --project-directory /srv/healthlog-push/compose up -d
 journalctl CONTAINER_NAME=healthlog-push-relay-1 -p err   # the alert lines only
 ```
 
+With `COMPOSE_FILE` set, compose reads only the files it names. If you have a `compose.override.yaml` as well, for a
+sandbox relay or your own certificate, add it to the list, or it is ignored without a word.
+
 The journal then keeps the lines as long as the host's journald settings allow (`SystemMaxUse`,
 `MaxRetentionSec`). With the Ansible role, `healthlog_push_log_driver: journald` does the same.
 

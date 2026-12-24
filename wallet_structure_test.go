@@ -85,7 +85,7 @@ func TestReleaseIsSignedLast(t *testing.T) {
 		t.Fatal(err)
 	}
 	signs := 0
-	for _, job := range regexp.MustCompile(`(?m)^  [a-z-]+:$`).Split(string(b), -1) {
+	for _, job := range regexp.MustCompile(`(?m)^ {2}[a-z-]+:$`).Split(string(b), -1) {
 		if strings.Contains(job, "cosign sign --yes") || strings.Contains(job, ":latest") {
 			signs++
 			if !strings.Contains(job, "needs: [image, scan, same-binary]") {
