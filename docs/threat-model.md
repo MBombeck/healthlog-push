@@ -234,15 +234,15 @@ fake card in someone else's name or a link to a phishing page.
 - Countermeasures: the manifest is a closed file set, and the icon, logo and artwork must be the HealthLog
   images, pinned by hash and checked twice (relay and wallet process), so a pass can never carry another
   brand; images in locale folders, which would replace them on a device in that language, are refused.
-  Signatures are limited per server (10 a minute and 200 a day in probation)
-  and relay-wide. Every signature is in the ledger (manifest hash, server, day; 400 days), so a reported
-  pass leads to the server that had it signed (`shasum -a 256 manifest.json`, `admin wallet lookup`), and
-  `admin wallet block` stops that server's Wallet use without touching its pushes; suspension and
+  Signatures are limited per server (10 a minute and 200 a day in probation) and relay-wide. Registration is
+  no barrier here: the hosted relay takes every server without an invite, and invite-only is a brake the
+  operator can switch on. Every signature is in the ledger (manifest hash, server, day; 400 days), so a
+  reported pass leads to the server that had it signed (`shasum -a 256 manifest.json`, `admin wallet lookup`),
+  and `admin wallet block` stops that server's Wallet use without touching its pushes; suspension and
   revocation stop it too.
-- Residual risk: registration on the hosted relay is open, so anybody can be such a server. Within those limits
-  it can sign passes with texts of its choosing, up to 200 on the first day. Apple
-  shows the pass as issued under the HealthLog team; that is the same trust as for the server's own users,
-  who chose to use it.
+- Residual risk: within those limits anybody who registers a server can sign passes with texts of their
+  choosing, up to 200 on the first day. Apple shows the pass as issued under the HealthLog team; that is the
+  same trust as for the server's own users, who chose to use it.
 
 **Threat: the relay process is compromised.** It never holds the pass key: the wallet process has no
 network, its key and certificate are mounted only there, and the relay only dials its socket. A compromised
