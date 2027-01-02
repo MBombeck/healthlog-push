@@ -38,6 +38,7 @@ healthlog_push_log_driver: json-file
 
 healthlog_push_public_host: push.example.org
 healthlog_push_listen: ":8443"
+healthlog_push_tls_mode: acme
 healthlog_push_acme_directory: https://acme-v02.api.letsencrypt.org/directory
 healthlog_push_acme_email: ""
 healthlog_push_apns_topic: ""
