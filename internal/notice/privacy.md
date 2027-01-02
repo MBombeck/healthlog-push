@@ -1,6 +1,6 @@
 # Privacy notice of the HealthLog push relay
 
-Version 1.6, 2026-12-24 (consent text version `2026-11-21`). Served by the relay itself at https://push.healthlog.dev/privacy; this text is the
+Version 1.6, 2027-01-02 (consent text version `2026-11-21`). Served by the relay itself at https://push.healthlog.dev/privacy; this text is the
 authoritative one. Earlier versions are kept in the source repository
 (https://github.com/MBombeck/healthlog-push, file internal/notice/privacy.md).
 

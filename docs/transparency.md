@@ -165,6 +165,11 @@ entry here.
 
 Newest first:
 
+- **2027-01-02** Relay v1.0.15, deployed to the hosted relay on 2027-01-02. No key rotation and no
+  deprecation. For clients: a device that renews its binding after Apple called its token invalid starts over, so
+  the next such answer no longer deletes the binding. A direct opt-out statement works once; sent again within
+  five minutes it is answered `404 binding_unknown`. Nothing else changes in the protocol. The privacy notice is
+  version 1.6 and the terms are version 1.2; the consent text is unchanged.
 - **2026-12-24** Relay v1.0.14, deployed to the hosted relay on 2026-12-24. No key rotation and no
   deprecation. For clients: the request bodies in flight from one IPv4 address or IPv6 /64 are limited to 1 MiB
   and from one IPv6 /48 to 2 MiB, within the 32 MiB for everybody; over it the answer is the known `503

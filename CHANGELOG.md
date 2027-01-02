@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [1.0.15] - 2027-01-02
+
 ### Added
 
 - `hlp_apns_failures_total{cause}` counts requests to Apple that got no answer, by where they stopped: on the way
@@ -24,6 +26,8 @@ All notable changes to this project are documented in this file. The format foll
   the Live Activity consent cannot do against a server that made up a key of its own, that Wallet signing is in
   service, and where the limits are. The consent text is unchanged.
 - An image is signed and tagged `latest` only after the vulnerability scan and the comparison of its binaries.
+- The threat model says that registration on the hosted relay is open and what then limits misleading Wallet passes.
+- Built with golang.org/x/crypto v0.62.0 and golang.org/x/net v0.65.0.
 
 ### Fixed
 
@@ -48,7 +52,7 @@ All notable changes to this project are documented in this file. The format foll
 - The refresh channel from the relay to the signer: `HLP_JWT_REFRESH_DIR` and the volume `jwt-refresh`. It was never
   needed. The compose file of this release works with the image of 1.0.14 and the other way round.
 - The Ansible roles `base`, `firewall` and `docker`, which no host used. The tag v1.0.14 has them. The role variables
-  for the container users and the TLS mode go too; the compose file fixes both.
+  for the container users go too; the compose file fixes them.
 - `scripts/release-dry-run.sh`.
 
 ## [1.0.14] - 2026-12-24
@@ -762,6 +766,7 @@ First release.
   `HLP_MIN_CLIENT_VERSION`; the admin socket default follows `HLP_DATA_DIR` for server and client; a failing
   listener makes the process exit with an error.
 
+[1.0.15]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.15
 [1.0.14]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.14
 [1.0.13]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.13
 [1.0.12]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.12
