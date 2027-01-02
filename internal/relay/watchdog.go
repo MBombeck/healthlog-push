@@ -19,12 +19,18 @@ const (
 	WatchdogLoopLimit = 3 * time.Minute
 )
 
+var processStart = time.Now()
+
+// uptime is the time in nanoseconds this process has been running. Unlike the clock it is never set, so a clock
+// that is corrected by minutes looks to nobody like a hang.
+func uptime() int64 { return int64(time.Since(processStart)) }
+
 // watchdog ends the process through exit when a lock attempt on r.mu has waited longer than lockLimit or
-// the maintenance loop has not finished a pass for loopLimit. It measures wall time, not cfg.Now.
+// the maintenance loop has not finished a pass for loopLimit. It measures uptime, not cfg.Now.
 type watchdog struct {
 	every, lockLimit, loopLimit time.Duration
 	exit                        func(reason string)
-	lockWaitSince               atomic.Int64 // unix nanoseconds of the pending lock attempt, 0 when none
+	lockWaitSince               atomic.Int64 // uptime of the pending lock attempt, 0 when none
 }
 
 func newWatchdog() *watchdog {
@@ -41,7 +47,7 @@ func newWatchdog() *watchdog {
 func (w *watchdog) run(ctx context.Context, r *Relay) {
 	go func() {
 		for ctx.Err() == nil {
-			w.lockWaitSince.Store(time.Now().UnixNano())
+			w.lockWaitSince.Store(uptime())
 			r.mu.Lock()
 			r.mu.Unlock() //nolint:gocritic,staticcheck // an empty critical section is the probe
 			w.lockWaitSince.Store(0)
@@ -59,12 +65,12 @@ func (w *watchdog) run(ctx context.Context, r *Relay) {
 			return
 		case <-t.C:
 		}
-		now := time.Now()
-		if since := w.lockWaitSince.Load(); since != 0 && now.Sub(time.Unix(0, since)) > w.lockLimit {
+		now := uptime()
+		if since := w.lockWaitSince.Load(); since != 0 && time.Duration(now-since) > w.lockLimit {
 			w.exit("lock")
 			return
 		}
-		if last := r.loopBeat.Load(); last != 0 && now.Sub(time.Unix(0, last)) > w.loopLimit {
+		if last := r.loopBeat.Load(); last != 0 && time.Duration(now-last) > w.loopLimit {
 			w.exit("loop")
 			return
 		}

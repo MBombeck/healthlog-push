@@ -35,8 +35,9 @@ All relay keys are generated with the released image itself, on the key holder's
 network switched off for the container, and written straight into the secret store:
 
 ```sh
-IMAGE=ghcr.io/mbombeck/healthlog-push@sha256:<digest of the release you run>
-cosign verify "$IMAGE" --certificate-identity-regexp '^https://github.com/MBombeck/healthlog-push/' \
+IMAGE=ghcr.io/mbombeck/healthlog-push@sha256:<digest of the release you run> TAG=vX.Y.Z
+cosign verify "$IMAGE" \
+  --certificate-identity "https://github.com/MBombeck/healthlog-push/.github/workflows/release.yml@refs/tags/$TAG" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
 docker run --rm --network none "$IMAGE" keygen relay-id      # identity: run three times, for current, next and emergency
 docker run --rm --network none "$IMAGE" keygen token-mac
@@ -78,6 +79,7 @@ published in both before it can be promoted. The public keys are also listed in
 |---|---|---|
 | Relay identity key | yearly, and at once after a suspected compromise of the relay process | promote `next` to `current`, generate a new `next`, ship its public key with the next server and app releases ([operations.md](operations.md#relay-identity-key)) |
 | APNs key | yearly | create the new key, deploy it, verify one push, revoke the old one ([operations.md](operations.md#apns-key)) |
+| Wallet pass certificate | yearly, before it expires | new key and request, new certificate, deploy, then revoke the old one ([below](#wallet-pass-certificate)) |
 | Token MAC key | only when exposed | current becomes previous; the previous one is kept for the 365-day block retention ([operations.md](operations.md#token-mac-key)) |
 | ACME account key | only when exposed | add the new account to CAA first ([operations.md](operations.md#acme-account-key)) |
 
@@ -132,6 +134,8 @@ below 30 a month ahead; the operator's monitoring alerts on it.
   "Lost current and next"). Servers and apps reject the old key only once their
   pins are updated, so publish a server and app release that drops the old key, and set a notice
   (`admin notice set identity_key_rotated --level action_required`).
+- **Wallet pass key exposed:** revoke the Pass Type ID certificate in the Apple developer account, then renew it
+  as above. The Wallet process signs nothing until the new one is deployed.
 - **Token MAC key exposed:** rotate as above; it matters only together with a copy of the database.
 - **ACME account key exposed:** remove the account from the CAA record; issuance through it then fails.
 

@@ -63,11 +63,6 @@ healthlog_push_apparmor_wallet: docker-default
 healthlog_push_apparmor_install: false
 healthlog_push_apparmor_src: "{{ playbook_dir }}/../apparmor"
 
-healthlog_push_relay_uid: 65532
-healthlog_push_signer_uid: 65533
-healthlog_push_wallet_uid: 65534
-healthlog_push_gid: 65530
-
 # ----------------------------------------------------------------- wallet ---
 # Apple Wallet pass signing (docs/self-hosting.md, "Wallet passes"). true writes pass.key and pass.crt to
 # secrets/wallet, starts the wallet process (compose profile wallet) and sets HLP_WALLET_DIR for the relay;
@@ -101,6 +96,9 @@ healthlog_push_secret_wallet_pass_cert_pem: ""
 healthlog_push_start: true
 healthlog_push_health_retries: 30
 healthlog_push_health_delay: 5
+# The health gate also fetches https://<public host>/version from the control node and wants the digest of the
+# deployed image. false for a control node that cannot reach the public name.
+healthlog_push_check_public: true
 
 # --------------------------------------------------------------- optional ---
 # Path to a task file (on the control node) included after a successful

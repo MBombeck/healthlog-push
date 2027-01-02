@@ -59,7 +59,7 @@ func (r *Relay) handlePush(w http.ResponseWriter, req *http.Request) {
 	now := r.cfg.Now()
 	// Admitted items are queued and sent on the queue's workers; a client that disconnects must not cancel
 	// them, so the sends do not inherit the request context.
-	results, entries, status, e := r.admitBatch(s, pb, now) //nolint:contextcheck // queued sends outlive the request
+	results, entries, status, e := r.admitBatch(s, req.Header.Get("HL-Instance"), pb, now) //nolint:contextcheck // queued sends outlive the request
 	if e != nil {
 		r.fail(w, req, status, *e)
 		return
@@ -71,9 +71,17 @@ func (r *Relay) handlePush(w http.ResponseWriter, req *http.Request) {
 	r.reply(w, req, http.StatusOK, pushResp{Results: results, Notice: n, RelayTime: now.Unix()})
 }
 
-// admitBatch admits the items of one batch under the lock, released by defer, so that no panic can leave
-// the relay locked.
-func (r *Relay) admitBatch(s *instState, pb *wire.PushBody, now time.Time) ([]ItemResult, []*idemEntry, int, *errBody) {
+// admitBatch admits the items of one batch of instance id under the lock, released by defer, so that no panic
+// can leave the relay locked. What needs no state comes first: the shape of the items and the signatures of
+// their activity statements.
+func (r *Relay) admitBatch(s *instState, id string, pb *wire.PushBody, now time.Time) ([]ItemResult, []*idemEntry, int, *errBody) {
+	items := make([]*wire.Item, len(pb.Items)) // nil for an invalid one
+	for i := range pb.Items {
+		if it, err := wire.ValidateItem(&pb.Items[i]); err == nil {
+			it.VerifyActivity(r.cfg.Host, id, now.Unix())
+			items[i] = it
+		}
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !r.stillThere(s) {
@@ -94,7 +102,7 @@ func (r *Relay) admitBatch(s *instState, pb *wire.PushBody, now time.Time) ([]It
 			continue
 		}
 		seen[p.Ref] = true
-		results[i], entries[i] = r.admitLocked(s, p, now)
+		results[i], entries[i] = r.admitLocked(s, p, items[i], now)
 	}
 	return results, entries, 0, nil
 }
@@ -102,12 +110,17 @@ func (r *Relay) admitBatch(s *instState, pb *wire.PushBody, now time.Time) ([]It
 // collectResults waits, within pushWait for the whole batch, for every item that went to the queue and
 // fills its result; an item still open at the deadline is answered as apns_unavailable.
 func (r *Relay) collectResults(pb *wire.PushBody, entries []*idemEntry, results []ItemResult) {
-	deadline := time.NewTimer(pushWait)
-	defer deadline.Stop()
+	ctx, cancel := context.WithTimeout(context.Background(), pushWait)
+	defer cancel()
 	for i, ent := range entries {
 		if ent == nil {
 			continue
 		}
+		select {
+		case <-ent.done:
+		case <-ctx.Done():
+		}
+		// Past the deadline, a result that is already there is still reported as it is.
 		select {
 		case <-ent.done:
 			r.mu.Lock()
@@ -115,19 +128,8 @@ func (r *Relay) collectResults(pb *wire.PushBody, entries []*idemEntry, results 
 			r.mu.Unlock()
 			res.Ref = pb.Items[i].Ref
 			results[i] = res
-		case <-deadline.C:
-			deadline.Reset(0)
-			// Past the deadline, a result that is already there is still reported as it is.
-			select {
-			case <-ent.done:
-				r.mu.Lock()
-				res := *ent.res
-				r.mu.Unlock()
-				res.Ref = pb.Items[i].Ref
-				results[i] = res
-			default:
-				results[i] = itemRetry(pb.Items[i].Ref, http.StatusServiceUnavailable, "apns_unavailable", "", 30*time.Second)
-			}
+		default:
+			results[i] = itemRetry(pb.Items[i].Ref, http.StatusServiceUnavailable, "apns_unavailable", "", 30*time.Second)
 		}
 	}
 }
@@ -143,11 +145,10 @@ func (r *Relay) requestGateLocked(s *instState, now time.Time) (*errBody, int) {
 	return nil, 0
 }
 
-// admitLocked validates one item, applies every limit and enqueues it. It returns either a final result or
-// the idempotency entry to wait on.
-func (r *Relay) admitLocked(s *instState, p *wire.PushItem, now time.Time) (ItemResult, *idemEntry) {
-	it, err := wire.ValidateItem(p)
-	if err != nil {
+// admitLocked applies every limit to one item and enqueues it; it is nil when p is invalid. It returns either
+// a final result or the idempotency entry to wait on.
+func (r *Relay) admitLocked(s *instState, p *wire.PushItem, it *wire.Item, now time.Time) (ItemResult, *idemEntry) {
+	if it == nil {
 		r.Metrics.Inc("hlp_push_total", "class", classLabel(p.Class), "result", "invalid_item")
 		return itemErr(p.Ref, http.StatusUnprocessableEntity, "invalid_item"), nil
 	}

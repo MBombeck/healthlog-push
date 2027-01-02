@@ -95,6 +95,12 @@ func requestNonce(req *http.Request) string {
 
 // reply writes a JSON body signed with the relay identity key over host, request nonce, status and body.
 func (r *Relay) reply(w http.ResponseWriter, req *http.Request, status int, v any) {
+	status = r.answer(w, req, status, v)
+	r.Metrics.Inc("hlp_requests_total", "status", strconv.Itoa(status/100)+"xx")
+}
+
+// answer is reply without the count, and returns the status it sent.
+func (r *Relay) answer(w http.ResponseWriter, req *http.Request, status int, v any) int {
 	var body []byte
 	if v != nil {
 		var err error
@@ -113,7 +119,7 @@ func (r *Relay) reply(w http.ResponseWriter, req *http.Request, status int, v an
 	h.Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(status)
 	_, _ = w.Write(body)
-	r.Metrics.Inc("hlp_requests_total", "status", strconv.Itoa(status/100)+"xx")
+	return status
 }
 
 // errStorage is the refusal while the store does not accept writes; a positive retry adds a retry hint.

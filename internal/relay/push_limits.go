@@ -83,7 +83,7 @@ func (r *Relay) limitsLocked(s *instState, b *store.Binding, m string, it *wire.
 		return nil, res
 	}
 	dq := r.dev(m)
-	if res, ok := r.deviceGate(s, b, dq, it, now); !ok {
+	if res, ok := r.deviceGate(b, dq, it, now); !ok {
 		return nil, res
 	}
 	if res, ok := r.bindingLimitsLocked(s, b, it.Ref, now); !ok {
@@ -124,13 +124,13 @@ var activityRefusals = []string{"provisional", "binding_key", "statement"}
 
 // activityRefusal names the check a Live Activity item fails, or returns "": the binding is still provisional,
 // the item's binding key is not the bound one, or its activity statement does not verify.
-func activityRefusal(b *store.Binding, it *wire.Item, host, instanceID string, now int64) string {
+func activityRefusal(b *store.Binding, it *wire.Item) string {
 	switch {
 	case b.State == store.StateProvisional:
 		return "provisional"
 	case !bytes.Equal(b.KeyHash, keyHash(it.BindingKey)):
 		return "binding_key"
-	case !it.VerifyActivity(host, instanceID, now):
+	case !it.StatementOK: // checked before the lock was taken (admitBatch)
 		return "statement"
 	}
 	return ""
@@ -138,12 +138,12 @@ func activityRefusal(b *store.Binding, it *wire.Item, host, instanceID string, n
 
 // deviceGate refuses an item while Apple throttles the device for its class, and a Live Activity end
 // without a valid activity statement by the binding key.
-func (r *Relay) deviceGate(s *instState, b *store.Binding, dq *devQuota, it *wire.Item, now time.Time) (ItemResult, bool) {
+func (r *Relay) deviceGate(b *store.Binding, dq *devQuota, it *wire.Item, now time.Time) (ItemResult, bool) {
 	if until, ok := dq.throttled[it.Class]; ok && now.Before(until) {
 		return itemRetry(it.Ref, http.StatusTooManyRequests, "device_quota", "device", until.Sub(now)), false
 	}
 	if it.Class == wire.ClassLiveActivity {
-		if why := activityRefusal(b, it, r.cfg.Host, s.rec.ID, now.Unix()); why != "" {
+		if why := activityRefusal(b, it); why != "" {
 			r.Metrics.Inc("hlp_activity_refused_total", "why", why)
 			return itemErr(it.Ref, http.StatusForbidden, "activity_refused"), false
 		}

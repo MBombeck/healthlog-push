@@ -31,10 +31,13 @@ can read all of it.
 - A watchdog that ends a hung relay or signer so the restart policy brings it back, and a PING that finds
   a silent connection to Apple within two minutes.
 
+## Done in v1.0.9 to v1.0.11
+
+- Wallet passes: the `wallet` process, the pinned HealthLog artwork and the Pass Type ID certificate. The hosted
+  relay signs passes since 2026-11-26.
+
 ## Next
 
-- Wallet passes in service: the pinned hashes of the final HealthLog artwork, the Pass Type ID certificate
-  of the hosted relay and the deployment of the `wallet` process. Until then the code is in place and off.
 - The first full drill of the emergency path (throwaway APNs key, `next` identity key, restore from a signed
   registry export) by 2027-01-31, then once a year ([key-ceremony.md](key-ceremony.md#drill)).
 

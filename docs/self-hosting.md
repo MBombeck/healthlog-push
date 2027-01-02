@@ -31,8 +31,7 @@ So:
   ends to `<topic>.push-type.liveactivity`.
 - A released image, pinned by digest and verified ([release-verification.md](release-verification.md)).
 
-The Ansible roles in [deploy/ansible/](../deploy/ansible/README.md) turn a fresh Ubuntu 24.04 host into a
-relay host and deploy verified releases. The steps below are the same contract by hand.
+The Ansible role in [deploy/ansible/](../deploy/ansible/README.md) deploys verified releases onto such a host. The steps below are the same contract by hand.
 
 ## Keys and secrets
 
@@ -92,7 +91,6 @@ ones in `cmd/healthlog-push/main.go`.
 | `HLP_ADMIN_SOCKET` | `<HLP_DATA_DIR>/admin.sock` | operator socket; the `admin` subcommand uses the same default |
 | `HLP_METRICS_LISTEN` | `127.0.0.1:9464` | `/metrics` and a local `/healthz`; keep it on loopback |
 | `HLP_JWT_DIR` | `/run/jwt` | where the signer writes the provider token |
-| `HLP_JWT_REFRESH_DIR` | `/run/jwt-refresh` | where the relay touches the refresh marker |
 | `HLP_APNS_TOPIC` | required | your app's bundle id; there is no default |
 | `HLP_APNS_ENVIRONMENT` | `production` | comma-separated list of served environments; only `production` and `sandbox` are accepted, any other value stops the relay at start |
 | `HLP_MIN_CLIENT_VERSION` | none | refuse instance requests whose `HL-Client` version is lower, for example `1.49.0` (`426 min_server_version`); the compose file passes it from `.env`, and a value that is not `major.minor.patch` stops the relay at start |
@@ -109,7 +107,7 @@ ones in `cmd/healthlog-push/main.go`.
 | `HLP_APNS_KEY_FILE` | `/run/secrets/signer/apns.p8` | the APNs key |
 | `HLP_APNS_KEY_ID` or `HLP_APNS_KEY_ID_FILE` | required | key id from the Apple developer account |
 | `HLP_APNS_TEAM_ID` or `HLP_APNS_TEAM_ID_FILE` | required | your team id |
-| `HLP_JWT_DIR`, `HLP_JWT_REFRESH_DIR` | as above | the shared tmpfs volumes (1 MB each, mounted `noexec`, `nosuid`, `nodev`) |
+| `HLP_JWT_DIR` | as above | the shared tmpfs volume (1 MB, mounted `noexec`, `nosuid`, `nodev`) |
 
 The limits (`DefaultLimits`, `DefaultRegistrationLimits`) are compiled in; there is no variable for them in
 this version. If one of the three listeners (public, metrics, admin socket) fails, the relay logs
@@ -193,8 +191,8 @@ The stored mode survives restarts and updates; `HLP_REGISTRATION_MODE` only deci
 ### AppArmor
 
 `deploy/apparmor/` holds one profile per container. They allow what the relay and the signer do and nothing
-else: the relay reads its own secrets but not the APNs key, writes only `/data`, `/acme`, `/export` and the
-refresh marker, and has no capability; the signer has no network rule at all and writes only the provider
+else: the relay reads its own secrets but not the APNs key, writes only `/data`, `/acme` and
+`/export`, and has no capability; the signer has no network rule at all and writes only the provider
 token. With Wallet on, load `healthlog-push-wallet` as well and set `HLP_APPARMOR_WALLET`: the wallet and
 relay profiles name each other as the only peers on the two sockets in `/run/wallet`, so use both or
 neither. Without them Docker applies its own `docker-default` profile. To use them on an AppArmor host:
@@ -231,6 +229,9 @@ docker compose --project-directory /srv/healthlog-push/compose up -d
 journalctl CONTAINER_NAME=healthlog-push-relay-1 -p err   # the alert lines only
 ```
 
+With `COMPOSE_FILE` set, compose reads only the files it names. If you have a `compose.override.yaml` as well, for a
+sandbox relay or your own certificate, add it to the list, or it is ignored without a word.
+
 The journal then keeps the lines as long as the host's journald settings allow (`SystemMaxUse`,
 `MaxRetentionSec`). With the Ansible role, `healthlog_push_log_driver: journald` does the same.
 
@@ -259,9 +260,8 @@ table inet hlp {
 }
 ```
 
-Outbound, the relay needs tcp/443 (APNs, ACME, the image registry), DNS and NTP. Restrict the rest if you
-can. The full rule set with egress filtering is `deploy/ansible/roles/firewall/templates/nftables.conf.j2`;
-it limits outbound traffic by port, not by destination.
+Outbound, the relay (user 65532) needs tcp/443 (APNs, ACME) and DNS, and the host tcp/443 for the image registry
+and NTP. Restrict the rest if you can. The signer and the wallet process have no network.
 Keep administrative access on a private management network or VPN of your choice rather than on the public
 interface.
 

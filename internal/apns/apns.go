@@ -14,9 +14,9 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"strconv"
-	"strings"
 	"sync/atomic"
 	"time"
+	"uuid"
 
 	"github.com/MBombeck/healthlog-push/internal/wire"
 )
@@ -123,10 +123,9 @@ type Push struct {
 	Urgent bool
 }
 
-// TokenSource returns the signer's latest provider JWT and can ask the signer for a new one.
+// TokenSource returns the signer's latest provider JWT.
 type TokenSource interface {
 	Token() (jwt string, iat int64, ok bool)
-	RequestRefresh()
 }
 
 // Client sends to APNs.
@@ -208,9 +207,7 @@ func (c *Client) Send(ctx context.Context, p *Push) Result {
 	defer func() { _ = resp.Body.Close() }()
 	res := readAnswer(resp)
 	res.Latency, res.TokenIat = lat, tok.iat
-	if l.answered(cn, tok, &res, clock(c.Now)) {
-		c.Tokens.RequestRefresh()
-	}
+	l.answered(cn, tok, &res, clock(c.Now))
 	return res
 }
 
@@ -245,21 +242,11 @@ func readAnswer(resp *http.Response) Result {
 // uniqueID returns Apple's apns-unique-id when it is a canonical UUID, otherwise nothing: the value is only
 // ever kept and shown, so anything outside that shape is dropped rather than stored.
 func uniqueID(v string) string {
-	if len(v) != 36 {
+	u, err := uuid.Parse(v)
+	if err != nil || len(v) != 36 {
 		return ""
 	}
-	for i, ch := range v {
-		switch {
-		case i == 8 || i == 13 || i == 18 || i == 23:
-			if ch != '-' {
-				return ""
-			}
-		case ch >= '0' && ch <= '9', ch >= 'a' && ch <= 'f', ch >= 'A' && ch <= 'F':
-		default:
-			return ""
-		}
-	}
-	return strings.ToLower(v)
+	return u.String()
 }
 
 // invalidSince converts Apple's 410 timestamp (milliseconds since the epoch) to a time. A value that is

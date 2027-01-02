@@ -1,6 +1,9 @@
 package wire
 
-import "bytes"
+import (
+	"bytes"
+	"slices"
+)
 
 // Live Activity events the relay can send.
 const (
@@ -42,15 +45,6 @@ const (
 	countdownFuture = 48 * 3600
 )
 
-func oneOf(v string, set []string) bool {
-	for _, s := range set {
-		if v == s {
-			return true
-		}
-	}
-	return false
-}
-
 // Check reports whether every field is present and inside its closed range at time now.
 func (c *ContentState) Check(now int64) bool {
 	if c == nil || c.Status == nil || c.CountdownTarget == nil || c.IsOverdue == nil || c.Confirmed == nil ||
@@ -61,7 +55,7 @@ func (c *ContentState) Check(now int64) bool {
 	if t != 0 && (t < now-countdownPast || t > now+countdownFuture) {
 		return false
 	}
-	return oneOf(*c.Status, StateStatuses) && oneOf(*c.TimeFormatRaw, StateTimeFormats)
+	return slices.Contains(StateStatuses, *c.Status) && slices.Contains(StateTimeFormats, *c.TimeFormatRaw)
 }
 
 // validateActivity checks the shape of the activity part of a liveactivity item for device token tok and
@@ -113,6 +107,11 @@ func validateActivity(a *Activity, tok []byte, it *Item) error {
 // is signed as hl-la-start-v1 over the push-to-start token, an update or end as hl-activity-v1 over the
 // activity's update token.
 func (it *Item) VerifyActivity(host, instanceID string, now int64) bool {
+	it.StatementOK = it.verifyActivity(host, instanceID, now)
+	return it.StatementOK
+}
+
+func (it *Item) verifyActivity(host, instanceID string, now int64) bool {
 	if it.Class != ClassLiveActivity || it.actIat > now+ClockSkew {
 		return false
 	}

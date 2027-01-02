@@ -1,7 +1,6 @@
 # Release verification
 
-What a release consists of, how anyone can check it, and the local rehearsal that exercises the same
-pipeline before a tag is pushed.
+What a release consists of and how anyone can check it.
 
 ## What a tag produces
 
@@ -87,45 +86,6 @@ The hosted relay shows the digest it runs at `https://push.healthlog.dev/version
 the relay itself, so it proves nothing on its own; the deployment role refuses to start any digest whose
 signature or provenance fails the commands above.
 
-## Local rehearsal
-
-`scripts/release-dry-run.sh` runs the same steps against a throwaway local registry. Keyless signing needs
-GitHub's OIDC token, so the rehearsal signs with a throwaway key pair and without a transparency log; every
-other command is the one the workflow uses. It checks:
-
-1. the image is built for linux/amd64 and linux/arm64 with BuildKit pinned by digest and carries SLSA
-   provenance whose materials are all pinned by digest;
-2. the image signature verifies;
-3. the SPDX SBOM attestation verifies;
-4. the provenance attestation verifies;
-5. a reference that was not signed (a single platform manifest) is refused;
-6. each release binary has an SPDX SBOM that carries its hash and the compiled-in modules, and binaries and
-   SBOMs match `SHA256SUMS`, whose signature bundle verifies;
-7. rebuilding the binary gives a byte-identical file;
-8. the binary in each platform image is the release binary of that platform.
-
-Last run, on 2026-11-22 against commit `8014f1b` with the binary SBOM step applied:
-
-```
-platforms: ['amd64', 'arm64']
-signature: verified
-SBOM attestation: verified
-build type: https://github.com/moby/buildkit/blob/master/docs/attestations/slsa-definitions.md
-provenance attestation: verified
-unsigned platform manifest: refused
-binary SBOM: 8 packages, hash of the binary present
-binary SBOM: 8 packages, hash of the binary present
-checksums signature: verified
-healthlog-push-linux-amd64: OK
-healthlog-push-linux-amd64.spdx.json: OK
-healthlog-push-linux-arm64: OK
-healthlog-push-linux-arm64.spdx.json: OK
-binary rebuild: identical
-```
-
-What the rehearsal cannot show: the keyless certificate identity, the transparency log entries, and the
-provenance workflow's own signature. Those are checked with the commands above after the first real tag.
-
 ## How the pipeline is protected
 
 - **Pinned actions.** Every action in every workflow is pinned to a full commit SHA, and Dependabot proposes
@@ -136,8 +96,10 @@ provenance workflow's own signature. Those are checked with the commands above a
   commit SHA. The comment above the job in `release.yml` records the commit the tag pointed to when it was
   adopted.
 - **Least privilege.** Every workflow starts with no token permissions and each job asks for what it needs.
-  The jobs that generate the SBOMs and build the binaries cannot sign, and the image provenance is signed in a separate reusable
-  workflow, so the build job cannot produce a provenance that verifies.
+  The jobs that build the image and the binaries and generate the SBOMs cannot sign, and the image provenance is
+  signed in a separate reusable workflow, so the build job cannot produce a provenance that verifies. From
+  v1.0.15 on, an image is signed, attested and tagged `latest` only after the vulnerability scan has passed and
+  its binaries are byte for byte those of the release.
 - **Tags.** A release starts when a `vX.Y.Z` tag is pushed, which needs write access to the repository. A
   ruleset protects `v*` tags from update and deletion, so a published tag cannot be moved to other code, and
   the workflow refuses a tag that does not point to a commit on `main`. From the release after v1.0.3 on,
@@ -145,7 +107,7 @@ provenance workflow's own signature. Those are checked with the commands above a
   tag as verified, and `git tag -v vX.Y.Z` checks it with an allowed-signers file built from the maintainer's
   public signing keys (`https://api.github.com/users/MBombeck/ssh_signing_keys`). The tags v1.0.0 to v1.0.3
   are unsigned lightweight tags.
-- **The `release` environment.** The job that builds, pushes and signs the image runs in the `release`
+- **The `release` environment.** The job that builds and pushes the image runs in the `release`
   environment, which accepts only `v*` tags, and every later job depends on that job. The environment has no
   required reviewer; no manual approval is part of a release.
 - **Signatures bound to the workflow.** The image and `SHA256SUMS` are signed keyless with cosign. The

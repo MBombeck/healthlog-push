@@ -87,7 +87,10 @@ The relay sends them only for a binding whose device gave the second, separate L
   issues a new one, and the start statement over it may be up to 30 days old. With the consent it passes
   through the relay on every start. Whoever captures it and holds the APNs key can start dose activities on
   that device until the token changes; the relay can refuse starts of instances, not of an APNs key holder.
-  Withdrawing the consent stops the relay and the instances from using the token, not a key holder. An
+  Withdrawing the consent stops starts for that binding, not a key holder. Nor does it stop a hostile instance
+  that kept the token: the statement over an activity token proves the binding key, not that the token belongs to
+  the same device, so the instance can send the start through another binding of its own, at most 12 a day for each,
+  and an opt-out does not end that either. The app ends such an activity when it runs. An
   intruder in the relay process collects the push-to-start tokens of the starts that pass while they are
   there, as with device tokens.
 
@@ -147,7 +150,7 @@ An attacker who runs code inside the relay process (for example through a parser
   (Apple's `apns-unique-id` per instance and `ref`, development builds only).
 
 They do not get the APNs key, which lives in another container with another user and no network. The signer
-parses nothing from the relay; its only input is the modification time of an empty marker file.
+takes nothing from the relay.
 
 ## Root on the host
 
@@ -157,7 +160,7 @@ trail) are described in [hardening.md](hardening.md).
 Root on the host has everything, including the APNs key file. The separation into two containers does not
 help against that. The countermeasures are outside the code: a single-purpose host, key-only administrative
 access over a private management network, no provider snapshots, secrets only from a secret store, core
-dumps and swap off ([deploy/ansible/README.md](../deploy/ansible/README.md)). After a suspected host
+dumps and swap off ([hardening.md](hardening.md)). After a suspected host
 compromise, revoke the APNs key in the Apple developer account and rebuild
 ([operations.md](operations.md#incident-and-breach)).
 
@@ -207,10 +210,17 @@ that holds the binding can replace it with a new key directly, and only after th
 accepted push for seven days (a restored app whose challenge did not arrive). A former instance that kept
 the token and the old binding key can never take over a binding that went quiet.
 
+All of this rests on the binding key being the device's. The relay trusts the key a token is first bound with, and
+an instance knows the tokens of its users. A hostile one can remove the device's binding, which leaves no pin, and
+bind the token with a key it made up. The direct opt-out, the self-read and the withdrawal of the Live Activity
+consent then answer the device `404 binding_unknown`, and the pushes go on within the limits above. What ends them
+without the operator's help is the device itself: notifications switched off for the app, or the app deleted.
+
 ## Wallet signing
 
 The relay's `wallet` process signs Apple Wallet passes under the HealthLog Pass Type ID for registered
-servers ([spec/wallet.md](../spec/wallet.md)). It is off until the operator configures a certificate.
+servers ([spec/wallet.md](../spec/wallet.md)). It is off until the operator configures a certificate; the hosted
+relay has offered it since 2026-11-26.
 
 **What it protects.** The content of a pass (name, health data, QR link, serial number, authentication
 token) never reaches the relay: the server sends only `manifest.json`, file names with SHA-1 hashes.
@@ -224,14 +234,15 @@ fake card in someone else's name or a link to a phishing page.
 - Countermeasures: the manifest is a closed file set, and the icon, logo and artwork must be the HealthLog
   images, pinned by hash and checked twice (relay and wallet process), so a pass can never carry another
   brand; images in locale folders, which would replace them on a device in that language, are refused.
-  Registration is by invitation; signatures are limited per server (10 a minute and 200 a day in probation)
-  and relay-wide. Every signature is in the ledger (manifest hash, server, day; 400 days), so a reported
-  pass leads to the server that had it signed (`shasum -a 256 manifest.json`, `admin wallet lookup`), and
-  `admin wallet block` stops that server's Wallet use without touching its pushes; suspension and
+  Signatures are limited per server (10 a minute and 200 a day in probation) and relay-wide. Registration is
+  no barrier here: the hosted relay takes every server without an invite, and invite-only is a brake the
+  operator can switch on. Every signature is in the ledger (manifest hash, server, day; 400 days), so a
+  reported pass leads to the server that had it signed (`shasum -a 256 manifest.json`, `admin wallet lookup`),
+  and `admin wallet block` stops that server's Wallet use without touching its pushes; suspension and
   revocation stop it too.
-- Residual risk: within those limits a registered server can sign passes with texts of its choosing. Apple
-  shows the pass as issued under the HealthLog team; that is the same trust as for the server's own users,
-  who chose to use it.
+- Residual risk: within those limits anybody who registers a server can sign passes with texts of their
+  choosing, up to 200 on the first day. Apple shows the pass as issued under the HealthLog team; that is the
+  same trust as for the server's own users, who chose to use it.
 
 **Threat: the relay process is compromised.** It never holds the pass key: the wallet process has no
 network, its key and certificate are mounted only there, and the relay only dials its socket. A compromised
@@ -370,9 +381,10 @@ app does not depend on the relay for anything else. Protections against a self-i
   repeated push item goes to Apple again, since the restart forgot its `ref` as well.
 - **Receipt counts are self-reported.** `POST /v1/receipts` sums counts from `standard` instances, at most
   one report per 45 minutes each, and caps each reported `accepted` at what the relay itself accepted for that
-  instance in the last three days. The `delivery` signal needs at least 20 accepted pushes and reports from at
-  least three instances in 24 hours. Cooperating `standard` instances can still turn it to `degraded`; it is
-  display only and changes neither the `/healthz` status nor the deploy gate.
+  instance in the last three days. The `delivery` signal needs at least 20 accepted pushes and three
+  reports in 24 hours. The relay keeps no list of who reported, so while few servers use it a single `standard`
+  instance can turn the signal to `degraded`; it is display only and changes neither the `/healthz` status nor
+  the deploy gate.
 - **A restart forgets in-memory counters.** Per-device Live Activity start and end limits and the global
   registration caps are halved until midnight to compensate, the per-device silent limit for the rest of the
   clock hour of the start (the only hourly window that lost counts); the alert bucket starts full; the nonce cache

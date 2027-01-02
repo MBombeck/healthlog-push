@@ -1,12 +1,17 @@
 package relay
 
 import (
+	"bytes"
+	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/MBombeck/healthlog-push/internal/store"
 	"github.com/MBombeck/healthlog-push/internal/wire"
 )
 
@@ -302,5 +307,78 @@ func TestWithheldStatementCannotLiftOptOut(t *testing.T) {
 	h.clk.Add(time.Minute)
 	if rp := a.do(http.MethodPost, "/v1/bindings", withheld); rp.Status != 403 {
 		t.Fatalf("withheld statement lifted the opt-out: %d %s", rp.Status, rp.Raw)
+	}
+}
+
+// TestRebindStartsTheSoftInvalidCountOver: a device that renews a binding Apple called invalid gets its next push
+// at once. If Apple accepts it, the binding is active. If Apple refuses it, that counts as the first such answer:
+// no more pushes that day, and only a refusal on a later day deletes the binding.
+func TestRebindStartsTheSoftInvalidCountOver(t *testing.T) {
+	h := newHarness(t)
+	i := h.register()
+	good, bad := newDevice(0x91), newDevice(0x93)
+	i.activate(good)
+	i.activate(bad)
+	refuse := func(string, apnsReq) (int, string) { return 400, "BadDeviceToken" }
+	h.apns.setAnswer(refuse)
+	for n, d := range []*device{good, bad} {
+		if res := i.push1(alertItem("first"+strconv.Itoa(n), d)); res.Result != "soft_invalid" {
+			t.Fatalf("first: %+v", res)
+		}
+	}
+	h.clk.Add(time.Second)
+	for _, d := range []*device{good, bad} {
+		if rp := i.bind(d); rp.Status != http.StatusOK {
+			t.Fatalf("rebind: %d %s", rp.Status, rp.Raw)
+		}
+	}
+	h.apns.setAnswer(func(string, apnsReq) (int, string) { return 200, "" })
+	if res := i.push1(alertItem("ok", good)); res.Result != "accepted" || h.state(good) != store.StateActive {
+		t.Errorf("accepted after the rebind: %+v, binding %q", res, h.state(good))
+	}
+	h.apns.setAnswer(refuse)
+	if res := i.push1(alertItem("a2", bad)); res.Result != "soft_invalid" || h.state(bad) != store.StateSoftInvalid {
+		t.Errorf("refused after the rebind: %+v, binding %q", res, h.state(bad))
+	}
+	if res := i.push1(alertItem("a3", bad)); res.Error != "binding_quota" {
+		t.Errorf("another push on the day of the refusal: %+v", res)
+	}
+	h.clk.Add(24 * time.Hour)
+	if res := i.push1(alertItem("a4", bad)); res.Result != "soft_invalid" || h.state(bad) != "" {
+		t.Errorf("refused on a later day: %+v, binding %q", res, h.state(bad))
+	}
+}
+
+// TestOptOutStatementWorksOnce: whoever read an opt-out on its way cannot end the binding the device made
+// afterwards with the same statement.
+func TestOptOutStatementWorksOnce(t *testing.T) {
+	h := newHarness(t)
+	i := h.register()
+	d := newDevice(0x92)
+	i.activate(d)
+	iat := h.clk.Now().Unix()
+	tag := wire.TokenTag(d.token)
+	b, _ := json.Marshal(map[string]any{"token": d.hex(), "bindingKey": wire.EncodeB64(ed25519.PublicKey(d.key[32:])),
+		"statement": map[string]any{"instanceId": i.id, "tokenTag": hex.EncodeToString(tag), "iat": iat},
+		"signature": wire.EncodeB64(ed25519.Sign(d.key, []byte(wire.UnbindText(host, i.id, tag, iat))))})
+	leave := func() int {
+		req, _ := http.NewRequest(http.MethodDelete, h.srv.URL+"/v1/bindings/self", bytes.NewReader(b))
+		return h.send(req, "").Status
+	}
+	if got := leave(); got != http.StatusNoContent {
+		t.Fatalf("opt-out: %d", got)
+	}
+	h.clk.Add(time.Minute)
+	if rp := i.bind(d); rp.Status != http.StatusCreated {
+		t.Fatalf("return: %d %s", rp.Status, rp.Raw)
+	}
+	if got := leave(); got != http.StatusNotFound {
+		t.Errorf("the used opt-out is answered with %d", got)
+	}
+	if h.state(d) == "" {
+		t.Error("the used opt-out ended the new binding")
+	}
+	if rp := h.unbindSelf(d, d.key, i.id); rp.Status != http.StatusNoContent {
+		t.Errorf("a new opt-out: %d", rp.Status)
 	}
 }

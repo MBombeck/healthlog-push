@@ -951,7 +951,9 @@ the next).
 
 **Soft-invalid bindings.** A binding marked `soft_invalid` receives no push on the UTC day it failed (`429
 binding_quota`, scope `device`, retry until midnight UTC), so it gets at most one probe push per day. An
-accepted probe makes it `active` again; a second soft failure on a later day deletes it.
+accepted probe makes it `active` again; a second soft failure on a later day deletes it. A renewed binding
+statement of the device starts the count over: the next push goes out at once, and a refusal of it is again the
+first one.
 
 **Apple throttling across the relay.** When more than 2 % of all sends in the last five minutes (at least 50
 sends) end with `429 TooManyRequests`, silent pushes are switched off for every instance for 15 minutes
@@ -996,9 +998,6 @@ fresh provider token (ES256 JWT) to a file the relay reads. The relay:
   or Apple called it expired or invalid,
 - goes on with the last token Apple accepted, for another 21 minutes and while it is young enough, when Apple
   refuses a new one with `429 TooManyProviderTokenUpdates`,
-- on `ExpiredProviderToken` asks for a refresh by touching a marker file, but only once the token has been in
-  use for 21 minutes, because with a wrong clock Apple refuses every new token as well and each would cost a
-  new connection; the signer answers within 10 s,
 - never signs a provider token itself.
 
 Apple refuses a token whose `iat` is more than an hour old and "a new token more than once every 20 minutes on
@@ -1326,7 +1325,7 @@ no field for a raw device token, an address, or a push class per instance.
 
 | Record | Key | Fields |
 |---|---|---|
-| instance | instance id | Ed25519 public key, tier, reason of a suspension or revocation (closed set) and its day, creation day, last contact week, device limit, first delivery day, last rotation day, quiet-since day, last delivery day, flagged day, Wallet block |
+| instance | instance id | Ed25519 public key, tier, reason of a suspension or revocation (closed set), day of the last suspension, revocation or unsuspend, creation day, last contact week, device limit, first delivery day, last rotation day, quiet-since day, last delivery day, flagged day, Wallet block |
 | instance key index | hex public key | instance id |
 | binding | HMAC-SHA256 of the raw token under the token MAC key | instance id, SHA-256 of the binding key, `seq`, environment, state (`provisional`, `active`, `soft_invalid`), binding day, last-used week, last success day, soft-invalid day, consent text version, consent day, alerts today and their day, Live Activity consent text version and day (empty without that consent) |
 | blocked pair (`blocked_pairs`) | SHA-256("hl-blocked-pair\n" ‖ token MAC ‖ "\n" ‖ instance id) | JSON: day of the opt-out, SHA-256 of the binding key that opted out, the `seq` of the binding it left |

@@ -83,7 +83,8 @@ All three hashes are the same. Without Go installed, the rebuild also runs in th
 Dockerfile names:
 
 ```sh
-docker run --rm -v "$PWD/src:/src" -w /src golang:1.27.4-alpine \
+GO=$(sed -n 's/^go //p' src/go.mod)
+docker run --rm -v "$PWD/src:/src" -w /src "golang:$GO-alpine" \
   sh scripts/build.sh "$TAG" "$(git -C src rev-parse HEAD)" amd64 /src/rebuilt
 ```
 

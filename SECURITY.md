@@ -9,13 +9,13 @@ Report it privately through one of these channels:
 - Email **relay@healthlog.dev** with a subject line starting with `[security]`.
 - GitHub private vulnerability reporting: open the repository's **Security** tab and choose **Report a vulnerability**.
 
-A useful report contains the affected version or commit, the component (relay, signer, admin interface, spec), steps to reproduce, and the impact you expect. If you have a proof of concept, include it. Never include real instance ids, device tokens or keys from a live system; synthetic values are enough.
+A useful report contains the affected version or commit, the component (relay, signer, wallet, admin interface, spec), steps to reproduce, and the impact you expect. If you have a proof of concept, include it. Never include real instance ids, device tokens or keys from a live system; synthetic values are enough.
 
 ## Scope
 
 In scope:
 
-- The relay and signer code in this repository (`cmd/`, `internal/`).
+- The relay, signer and wallet code in this repository (`cmd/`, `internal/`).
 - The protocol specification and test vectors (`spec/`), including weaknesses in the design itself.
 - The container image `ghcr.io/mbombeck/healthlog-push` and the release artefacts (signatures, SBOM, provenance).
 - The hosted relay at `push.healthlog.dev`.

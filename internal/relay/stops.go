@@ -31,9 +31,8 @@ var stops = []stop{
 
 // stopState is what the relay has said about its stops, and the facts behind them that nothing else keeps.
 type stopState struct {
-	stoppedSince   map[string]time.Time             // by reason
-	nonceStoreFull bool                             // a request was refused for the relay-wide nonce store since the last tick
-	tokenUse       func(sandbox bool) apns.TokenUse // nil unless the sender is the APNs client
+	stoppedSince   map[string]time.Time // by reason
+	nonceStoreFull bool                 // a request was refused for the relay-wide nonce store since the last tick
 }
 
 func (r *Relay) noProviderToken() bool {
@@ -48,10 +47,7 @@ func (r *Relay) tokenRefusedLocked() bool {
 
 // mainTokenUse is what the APNs client knows about its provider token in the environment the relay is there for.
 func (r *Relay) mainTokenUse() apns.TokenUse {
-	if r.tokenUse == nil {
-		return apns.TokenUse{}
-	}
-	return r.tokenUse(r.mainEnv() == "sandbox")
+	return r.sender.TokenUse(r.mainEnv() == "sandbox")
 }
 
 // pausedForAll reports whether every class is paused for every tier, by one pause or by one for each class.

@@ -6,7 +6,7 @@ there, and the tools that build and check the code.
 
 ## Go modules
 
-The Go version is pinned in `go.mod` (`go 1.27.5`). Everything else comes from the standard library:
+The Go version and the version of every module are pinned in `go.mod`. Everything else comes from the standard library:
 HTTP/1.1 and HTTP/2 server and client (`net/http`), TLS, Ed25519, ECDSA, HMAC, SHA-256, JSON and the
 Prometheus text output, which is written by hand in `internal/metrics`. Wallet signing adds no module
 either: the CMS SignedData is written by hand in `internal/wallet` (a few lines of DER over `encoding/asn1`,
@@ -16,18 +16,18 @@ Root CA in a test.
 
 ### Direct
 
-| Module | Version | Used by | Why |
-|---|---|---|---|
-| `go.etcd.io/bbolt` | v1.5.0 | `internal/store` | Storage. One process, a few thousand records, transactions and a built-in consistency check, in pure Go with no cgo. SQLite was considered and rejected: the cgo driver brings a C toolchain into a static distroless build, and the pure-Go port is a large tree of C code translated to Go, so either way the dependency would dwarf the relay; a separate database server is more moving parts than the relay itself. Maintained by the etcd project. |
-| `golang.org/x/crypto` | v0.60.0 | `cmd/healthlog-push` | Only the packages `acme` and `acme/autocert`: certificates from Let's Encrypt over TLS-ALPN-01 on port 443, so the relay needs no port 80 and no separate ACME client. Maintained by the Go team. The relay code imports no cryptographic primitive from this module; a structural test refuses its `chacha20poly1305`, `curve25519` and `hkdf` packages. |
+| Module | Used by | Why |
+|---|---|---|
+| `go.etcd.io/bbolt` | `internal/store` | Storage. One process, a few thousand records, transactions and a built-in consistency check, in pure Go with no cgo. SQLite was considered and rejected: the cgo driver brings a C toolchain into a static distroless build, and the pure-Go port is a large tree of C code translated to Go, so either way the dependency would dwarf the relay; a separate database server is more moving parts than the relay itself. Maintained by the etcd project. |
+| `golang.org/x/crypto` | `cmd/healthlog-push` | Only the packages `acme` and `acme/autocert`: certificates from Let's Encrypt over TLS-ALPN-01 on port 443, so the relay needs no port 80 and no separate ACME client. Maintained by the Go team. The relay code imports no cryptographic primitive from this module; a structural test refuses its `chacha20poly1305`, `curve25519` and `hkdf` packages. |
 
 ### Indirect
 
-| Module | Version | Pulled in by | Why |
-|---|---|---|---|
-| `golang.org/x/net` | v0.64.0 | `golang.org/x/crypto/acme/autocert` | `idna` for host name handling in autocert. |
-| `golang.org/x/text` | v0.44.0 | `golang.org/x/net/idna` | Unicode tables (`secure/bidirule`) used by `idna`. |
-| `golang.org/x/sys` | v0.50.0 | `go.etcd.io/bbolt` | `unix` system calls for memory mapping and file locking. |
+| Module | Pulled in by | Why |
+|---|---|---|
+| `golang.org/x/net` | `golang.org/x/crypto/acme/autocert` | `idna` for host name handling in autocert. |
+| `golang.org/x/text` | `golang.org/x/net/idna` | Unicode tables (`secure/bidirule`) used by `idna`. |
+| `golang.org/x/sys` | `go.etcd.io/bbolt` | `unix` system calls for memory mapping and file locking. |
 
 `go mod why -m <module>` shows the same chains. CI runs `go mod verify` and `go mod tidy -diff`, builds with
 `-mod=readonly`, and runs `govulncheck` on every push to `main` and every pull request.
@@ -36,7 +36,7 @@ Root CA in a test.
 
 | Image | Pinned by | Why |
 |---|---|---|
-| `golang:1.27.5-alpine` | digest in `Dockerfile` | build stage only; cross-compiles a static binary (`CGO_ENABLED=0`, `-trimpath`) |
+| `golang` (alpine), the Go version of `go.mod` | digest in `Dockerfile` | build stage only; cross-compiles a static binary (`CGO_ENABLED=0`, `-trimpath`) |
 | `gcr.io/distroless/static-debian12:nonroot` | digest in `Dockerfile` | runtime: no shell, no package manager, CA certificates for the connections to Apple and the ACME server |
 
 ## Build, CI and release tools
@@ -48,7 +48,7 @@ when it signs.
 | Tool | Where | Purpose |
 |---|---|---|
 | `actions/checkout`, `actions/setup-go`, `actions/setup-node` | all workflows | check out, install Go from `go.mod`, install Node 22 |
-| `golangci-lint` v2.15.0 (`golangci/golangci-lint-action`) | `lint.yml` | linters, configured in `.golangci.yml` |
+| `golangci-lint` v2.15.0 (`golangci/golangci-lint-action`) | `ci.yml` | linters, configured in `.golangci.yml` |
 | `golang.org/x/vuln/cmd/govulncheck` v1.10.0 | `ci.yml` | known vulnerabilities in reachable code |
 | Go fuzzing (`go test -fuzz`) | `ci.yml` | every `Fuzz` target for 20 seconds, starting from the corpus committed under `testdata/fuzz`; the job fails if none is found |
 | Node 22, no npm packages | `ci.yml` | `spec/tools/check-vectors.mjs` regenerates and checks the test vectors with `node:crypto` only |

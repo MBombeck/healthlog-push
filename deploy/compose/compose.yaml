@@ -57,7 +57,6 @@ services:
       HLP_APNS_KEY_ID: ${HLP_APNS_KEY_ID:?HLP_APNS_KEY_ID must be set}
       HLP_APNS_TEAM_ID: ${HLP_APNS_TEAM_ID:?HLP_APNS_TEAM_ID must be set}
       HLP_JWT_DIR: /run/jwt
-      HLP_JWT_REFRESH_DIR: /run/jwt-refresh
     volumes:
       - type: bind
         source: ${HLP_ROOT:-/srv/healthlog-push}/secrets/signer
@@ -66,10 +65,6 @@ services:
       - type: volume
         source: jwt
         target: /run/jwt
-      - type: volume
-        source: jwt-refresh
-        target: /run/jwt-refresh
-        read_only: true
     healthcheck:
       test: ["CMD", "/healthlog-push", "healthcheck", "--signer"]
       interval: 60s
@@ -156,7 +151,6 @@ services:
       HLP_EXPORT_DIR: /export
       HLP_SECRETS_DIR: /run/secrets/relay
       HLP_JWT_DIR: /run/jwt
-      HLP_JWT_REFRESH_DIR: /run/jwt-refresh
       HLP_APNS_TOPIC: ${HLP_APNS_TOPIC:?HLP_APNS_TOPIC must be set}
       HLP_APNS_ENVIRONMENT: production
       HLP_METRICS_LISTEN: 127.0.0.1:9464
@@ -183,9 +177,6 @@ services:
         target: /run/jwt
         read_only: true
       - type: volume
-        source: jwt-refresh
-        target: /run/jwt-refresh
-      - type: volume
         source: wallet-sock
         target: /run/wallet
     healthcheck:
@@ -203,13 +194,6 @@ volumes:
       type: tmpfs
       device: tmpfs
       o: "size=1m,mode=0770,uid=65533,gid=65530,noexec,nosuid,nodev"
-  # Refresh request: relay writes the empty marker `refresh`, signer reads it.
-  jwt-refresh:
-    driver: local
-    driver_opts:
-      type: tmpfs
-      device: tmpfs
-      o: "size=1m,mode=0770,uid=65532,gid=65530,noexec,nosuid,nodev"
   # Wallet sockets: the wallet process serves wallet.sock, the relay serves apns.sock (the byte tunnel).
   # Both processes are in group 65530; the sockets are 0660.
   wallet-sock:

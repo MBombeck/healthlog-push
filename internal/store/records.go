@@ -20,7 +20,7 @@ type Instance struct {
 	RotatedDay       int    `json:"rotatedDay,omitempty"`
 	QuietSinceDay    int    `json:"quietSinceDay,omitempty"`
 	LastPushDay      int    `json:"lastPushDay,omitempty"` // day of the last accepted push, for usage counts
-	ReasonDay        int    `json:"reasonDay,omitempty"`   // day of the suspension or revocation
+	ReasonDay        int    `json:"reasonDay,omitempty"`   // day of the last suspension, its end, or the revocation
 	FlaggedDay       int    `json:"flaggedDay,omitempty"`  // last day with a challenge or an exceeded invalid-token budget
 	// WalletBlocked stops Wallet signing and pass pushes for the instance (admin wallet block); pushes to the
 	// app are not affected.
@@ -93,11 +93,6 @@ func deleteBindingsOf(tx *bolt.Tx, id string) error {
 		var b Binding
 		return json.Unmarshal(v, &b) == nil && b.InstanceID == id
 	})
-}
-
-// DeleteBindingsOf removes all bindings of an instance.
-func (s *Store) DeleteBindingsOf(id string) error {
-	return s.update(func(tx *bolt.Tx) error { return deleteBindingsOf(tx, id) })
 }
 
 // Instances returns all instances.

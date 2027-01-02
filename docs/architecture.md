@@ -32,7 +32,6 @@ flowchart LR
     R["relay: public TLS 1.3 on 443 (redirected to 8443), bbolt store"]
     S["signer: no network, holds the APNs .p8 key"]
     S -- "provider JWT via tmpfs" --> R
-    R -- "empty refresh marker via tmpfs" --> S
   end
   D["iPhone: HealthLog app and notification service extension"]
   A["Apple Push Notification service"]
@@ -64,7 +63,8 @@ flowchart LR
 - **Leaving needs nobody's help.** The app can leave a server directly (`DELETE /v1/bindings/self`). The pair
   is then blocked for 12 months, and only the same device can lift the block with a newly signed binding
   statement. The binding key stays pinned to the token for the same time, so another server cannot bind the
-  token without a challenge that only the device can answer.
+  token without a challenge that only the device can answer. This holds for a binding the app's own key signed;
+  a server that made up a key of its own is a limit of the design ([threat-model.md](threat-model.md#hostile-instance-operator)).
 
 What the design cannot do is stated just as plainly. The relay sees metadata, and time patterns can reveal
 health behaviour, for example when a dose was recorded on another device. Whoever holds the APNs key (the
@@ -116,7 +116,7 @@ internal/notice/       the texts served at /privacy, /terms, /.well-known/securi
 internal/admin/        operator command line over the admin socket
 spec/                  protocol specification, test vectors and their tools
 deploy/compose/        compose file for relay, signer and the optional wallet process
-deploy/ansible/        host provisioning and verified deployment
+deploy/ansible/        verified deployment
 keys/                  the published identity keys of the hosted relay, checked by a test
 docs/                  everything else: operations, privacy, terms, threat model, self-hosting, API
 structure_test.go      structural rules about the code base itself

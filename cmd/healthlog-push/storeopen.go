@@ -13,14 +13,14 @@ import (
 	"github.com/MBombeck/healthlog-push/internal/store"
 )
 
-// openStore opens the database. A damaged file is moved aside, an empty store is created, and the latest
-// registry export is imported; the caller then opens the recovery window.
 // exportTrust is what an imported registry export must match: signed by this identity key for this host.
 type exportTrust struct {
 	pub  ed25519.PublicKey
 	host string
 }
 
+// openStore opens the database. A damaged file is moved aside, an empty store is created, and the latest
+// registry export is imported; the caller then opens the recovery window.
 func openStore(dataDir, exportDir string, trust exportTrust) (*store.Store, bool, error) {
 	path := filepath.Join(dataDir, "relay.db")
 	_, statErr := os.Stat(path)
@@ -69,11 +69,12 @@ func importExport(st *store.Store, exportDir string, trust exportTrust) (*store.
 		}
 		return nil, false, fmt.Errorf("registry export unreadable: %w", err)
 	}
-	if err := relay.OpenExport(trust.pub, trust.host, ex); err != nil {
+	today := store.Day(time.Now())
+	if err := relay.OpenExport(trust.pub, trust.host, ex, today); err != nil {
 		_ = st.Close()
 		return nil, false, fmt.Errorf("registry export refused: %w", err)
 	}
-	n, err := st.Import(ex, store.Day(time.Now()), relay.DefaultLimits.StandardDevicesMax)
+	n, err := st.Import(ex, today, relay.DefaultLimits.StandardDevicesMax)
 	if err != nil {
 		return nil, false, err
 	}

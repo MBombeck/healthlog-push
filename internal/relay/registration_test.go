@@ -79,7 +79,7 @@ func TestStoredRegistrationModeWins(t *testing.T) {
 	}
 	cfg := h.r.cfg
 	cfg.Registration = RegOpen
-	r2, err := New(cfg, h.st, nil)
+	r2, err := New(cfg, h.st, h.r.sender)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestStoredRegistrationModeWins(t *testing.T) {
 		t.Fatalf("restart reopened registration: %q", r2.control.Registration)
 	}
 	cfg.Registration = "ajar"
-	if _, err := New(cfg, h.st, nil); err == nil {
+	if _, err := New(cfg, h.st, h.r.sender); err == nil {
 		t.Fatal("unknown mode accepted")
 	}
 }

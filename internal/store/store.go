@@ -34,15 +34,6 @@ var (
 		bWalletSigns}
 )
 
-// Buckets lists every bucket the store creates.
-func Buckets() []string {
-	out := make([]string, len(buckets))
-	for i, b := range buckets {
-		out[i] = string(b)
-	}
-	return out
-}
-
 // Tiers.
 const (
 	TierProbation = "probation"

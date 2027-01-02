@@ -1,10 +1,8 @@
 package relay
 
 import (
-	"context"
 	"crypto/rand"
 	"errors"
-	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,11 +15,6 @@ import (
 	"github.com/MBombeck/healthlog-push/internal/store"
 	"github.com/MBombeck/healthlog-push/internal/wire"
 )
-
-// Sender sends one push to Apple. *apns.Client implements it; tests use a fake HTTP/2 server behind it.
-type Sender interface {
-	Send(ctx context.Context, p *apns.Push) apns.Result
-}
 
 type instState struct {
 	rec           *store.Instance
@@ -50,7 +43,7 @@ type idemEntry struct {
 type Relay struct {
 	cfg     Config
 	st      *store.Store
-	sender  Sender
+	sender  *apns.Client // tests put a fake HTTP/2 server behind it
 	q       *queue.Queue
 	started time.Time
 	// latDays and statsCache serve GET /stats (publicstats.go); each has its own lock.
@@ -62,8 +55,7 @@ type Relay struct {
 	// ErrLog is the http.Server error log: it counts lines and discards them, because they carry addresses.
 	ErrLog *logx.CountingWriter
 
-	// loopBeat is the wall time (unix nanoseconds) of the maintenance loop's last finished pass; the
-	// watchdog reads it.
+	// loopBeat is the uptime at the end of the maintenance loop's last finished pass; the watchdog reads it.
 	loopBeat atomic.Int64
 
 	mu            sync.Mutex
@@ -146,7 +138,7 @@ const (
 func untilMidnight(now time.Time) time.Duration { return now.Truncate(fullDay).Add(fullDay).Sub(now) }
 
 // New builds a relay over an open store. It loads instances and bindings into memory.
-func New(cfg Config, st *store.Store, sender Sender) (*Relay, error) {
+func New(cfg Config, st *store.Store, sender *apns.Client) (*Relay, error) {
 	cfg.defaults()
 	if len(cfg.MACKeys) == 0 || len(cfg.MACKeys[0]) < 32 {
 		return nil, errors.New("token MAC key must be at least 32 bytes")
@@ -199,10 +191,7 @@ func New(cfg Config, st *store.Store, sender Sender) (*Relay, error) {
 	r.q = queue.New(cfg.Workers, queue.DefaultCapacity, queue.DefaultPerInstance, queue.DefaultMaxWait)
 	r.q.OnDrop = func() { r.Metrics.Inc("hlp_queue_dropped_total") }
 	r.describeMetrics()
-	// The production client reports how each request to Apple got its connection and how its token stands.
-	if c, ok := sender.(*apns.Client); ok {
-		c.OnConn, r.tokenUse = r.observeConn, c.TokenUse
-	}
+	sender.OnConn = r.observeConn
 	return r, nil
 }
 
@@ -238,14 +227,6 @@ func (r *Relay) tierLimits(in *store.Instance) TierLimits {
 		tl.Devices = in.DeviceLimit
 	}
 	return tl
-}
-
-func newID() string {
-	var b [16]byte
-	_, _ = rand.Read(b[:])
-	b[6] = (b[6] & 0x0f) | 0x40
-	b[8] = (b[8] & 0x3f) | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
 func newChallenge() string {

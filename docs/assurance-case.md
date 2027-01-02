@@ -34,7 +34,8 @@ each actor what it can and cannot do. Its section "Known limitations" lists ever
 | Internet to relay (TLS 1.3 on port 443) | signed requests from servers, signed calls from the app, public pages | Headers before the body, body size budgets, strict JSON with unknown and duplicate keys refused, Ed25519 signature over host, method, path, time, nonce and body hash, single-use nonce, closed sets for every field (invariants A1 to A5, F1; every parser lives in `internal/wire` and is fuzzed, I2) |
 | Server to device, through the relay | the sealed envelope | The relay checks only the outer frame and forwards it unchanged; it links no code that could open it (C1, C3) |
 | Relay to Apple (HTTP/2, TLS with certificate verification) | fixed payload templates and the envelope | Payloads are built from constants in one package; a server chooses only class, envelope, lifetime and collapse id (C2) |
-| Signer to relay (shared tmpfs) | a provider token valid for at most one hour; an empty marker file the other way | The signer has no network and parses nothing from the relay; the relay never holds the APNs key (D8, [threat-model.md](threat-model.md#compromise-of-the-relay-process)) |
+| Signer to relay (shared tmpfs) | a provider token valid for at most one hour; nothing the other way | The signer has no network and takes nothing from the relay; the relay never holds the APNs key (D8, [threat-model.md](threat-model.md#compromise-of-the-relay-process)) |
+| Relay to Wallet process (two unix sockets), off unless configured | a manifest of file names and hashes to it, a signature back; its TLS stream to Apple | The Wallet process has no network and checks the manifest against its own copy of the closed set and the pins; the relay never holds the pass key, and its tunnel dials Apple's push host only (W1 to W3) |
 | Relay to disk (store and export) | HMACs of tokens, public keys, day and week numbers | Closed set of buckets, retention applied, export signed and refused when edited, read only from the export directory (P3, P4) |
 | Host to relay (admin socket) | operator commands | The socket trusts the host. Anyone who can run a command in the container is an operator. This is stated as a limitation, not countered. |
 | Repository to user (release) | image, binaries, SBOM, provenance | Keyless signatures bound to the release workflow at the tag, verification commands in [release-verification.md](release-verification.md) |
@@ -43,7 +44,7 @@ each actor what it can and cannot do. Its section "Known limitations" lists ever
 
 The principles are those of Saltzer and Schroeder. For each one: what the design does, and where it is held.
 
-- **Economy of mechanism.** One binary, two processes, two direct dependencies, the standard library for
+- **Economy of mechanism.** One binary, two processes and a third for Wallet, two direct dependencies, the standard library for
   HTTP, TLS and signatures ([dependencies.md](dependencies.md)). All mutable state sits behind one lock. A
   test keeps files under 350 lines and functions under 60 (I4).
 - **Fail-safe defaults.** A new relay accepts registrations by invitation only. A missing, broken or old
@@ -59,7 +60,7 @@ The principles are those of Saltzer and Schroeder. For each one: what the design
   never sees it. The build job cannot sign a provenance that verifies, and the job that writes the SBOM
   cannot sign ([release-verification.md](release-verification.md#how-the-pipeline-is-protected)). Taking a
   binding over needs both the server and the device (B1, B2).
-- **Least privilege.** Both containers run as unprivileged users with a read-only root filesystem, all
+- **Least privilege.** The containers run as unprivileged users with a read-only root filesystem, all
   capabilities dropped, a seccomp filter and an AppArmor profile each ([hardening.md](hardening.md)). Every
   workflow starts without token permissions and each job is granted what it needs.
 - **Least common mechanism.** Limits are kept per server, per device and per address, so one party cannot
@@ -82,7 +83,7 @@ The principles are those of Saltzer and Schroeder. For each one: what the design
 | Hard-coded or leaked credentials | Keys are files outside the image and the repository ([key-ceremony.md](key-ceremony.md)). The repository has no stored secrets; GitHub secret scanning and push protection are on. |
 | Resource exhaustion | Header, body and connection limits, per-address registration limits, a fair queue with admission control (F1 to F4). |
 | Vulnerable or malicious dependencies | Two direct modules, each justified in writing; `go mod verify`, `govulncheck` and Dependabot; base images and actions pinned by digest or commit ([dependencies.md](dependencies.md)). |
-| Tampered build or release | Signed image and checksums, SBOM and provenance attestations, protected release tags, a reproducible binary build checked in the release rehearsal ([release-verification.md](release-verification.md)). |
+| Tampered build or release | Signed image and checksums, SBOM and provenance attestations, protected release tags, a CI job that builds every change both ways and compares the binaries ([release-verification.md](release-verification.md)). |
 | Server-side request forgery | The relay opens connections only to Apple and to the certificate authority. No caller can name a host. |
 
 ## 6. Evidence that the argument stays true

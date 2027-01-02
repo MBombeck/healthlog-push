@@ -5,7 +5,6 @@ all:
     healthlog_push:
       hosts:
         relay-01:
-          # Address the control node uses: the public address for the
-          # bootstrap run, later the management network address.
+          # Address the control node uses.
           ansible_host: 203.0.113.10
           ansible_user: admin

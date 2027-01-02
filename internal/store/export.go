@@ -8,11 +8,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
 	bolt "go.etcd.io/bbolt"
+
+	"github.com/MBombeck/healthlog-push/internal/wire"
 )
 
 // ExportFormat identifies the registry export file.
@@ -195,14 +196,12 @@ func exportRel(dir, name string) (string, error) {
 	return rel, nil
 }
 
-var uuidV4 = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
-
 var validTiers = map[string]bool{TierProbation: true, TierStandard: true, TierSuspended: true, TierRevoked: true}
 
 // checkInstance refuses an exported instance whose fields are outside the closed sets the relay writes.
 func checkInstance(e *ExportedInst, maxDevices int) error {
 	switch {
-	case !uuidV4.MatchString(e.ID):
+	case !wire.ValidInstanceID(e.ID):
 		return fmt.Errorf("instance id %q is not a UUIDv4", e.ID)
 	case len(e.PublicKey) != 32:
 		return errors.New("instance key is not 32 bytes")

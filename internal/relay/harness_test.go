@@ -138,11 +138,10 @@ func (f *fakeAPNs) requests() []apnsReq {
 
 // staticTokens hands out a JWT signed by the test provider key.
 type staticTokens struct {
-	mu      sync.Mutex
-	key     *ecdsa.PrivateKey
-	jwt     string
-	iat     int64
-	refresh int
+	mu  sync.Mutex
+	key *ecdsa.PrivateKey
+	jwt string
+	iat int64
 }
 
 func (s *staticTokens) Token() (string, int64, bool) {
@@ -150,7 +149,6 @@ func (s *staticTokens) Token() (string, int64, bool) {
 	defer s.mu.Unlock()
 	return s.jwt, s.iat, s.jwt != ""
 }
-func (s *staticTokens) RequestRefresh() { s.mu.Lock(); s.refresh++; s.mu.Unlock() }
 func (s *staticTokens) renew(t testing.TB, iat time.Time) {
 	j, err := signer.MakeJWT(s.key, "KEYID12345", "TEAMID1234", iat)
 	if err != nil {

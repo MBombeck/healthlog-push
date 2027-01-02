@@ -165,8 +165,8 @@ func (r *Relay) applyTokenFailureLocked(p *sent, res apns.Result, established bo
 	}
 	r.labelLocked(c, today, "soft_invalid")
 	if b := p.b; b != nil {
-		if b.State == store.StateSoftInvalid && b.SoftInvalidDay != today {
-			r.deleteBindingLocked(p.m) // second hit on another day
+		if b.State == store.StateSoftInvalid && b.SoftInvalidDay != 0 && b.SoftInvalidDay != today {
+			r.deleteBindingLocked(p.m) // second hit on another day; no day means the device rebound since the first
 		} else {
 			b.State, b.SoftInvalidDay = store.StateSoftInvalid, today
 			r.dirty[p.m] = true

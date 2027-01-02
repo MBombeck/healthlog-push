@@ -1,6 +1,6 @@
 # Privacy notice of the HealthLog push relay
 
-Version 1.5, 2026-12-23 (consent text version `2026-11-21`). Served by the relay itself at https://push.healthlog.dev/privacy; this text is the
+Version 1.6, 2027-01-02 (consent text version `2026-11-21`). Served by the relay itself at https://push.healthlog.dev/privacy; this text is the
 authoritative one. Earlier versions are kept in the source repository
 (https://github.com/MBombeck/healthlog-push, file internal/notice/privacy.md).
 
@@ -77,7 +77,8 @@ tell its activities apart; it says nothing about the dose or the time. With this
 the token of each running activity, while it sends to them. Without this consent nothing changes: your
 server can only end an activity, and the relay sees nothing of its content. You can withdraw this consent at
 any time in the app; the app then tells the relay directly, without your HealthLog server, and starts and
-updates over the relay stop at once.
+updates for your binding stop at once. The relay cannot tell whose Live Activity token a server sends: a dishonest
+server that kept yours could still start one through another device bound to it (section 10).
 
 **Apple Wallet passes.** Your HealthLog server can offer your emergency card as an Apple Wallet pass. The
 pass must be signed with the HealthLog project's Apple certificate, so your server asks the relay for that
@@ -86,7 +87,7 @@ the relay does not see your name, your health data, the link in the QR code or t
 The relay sees which server asked and when. When your pass changes, your server asks the relay to tell
 Wallet on your devices; the relay then sees the pass push token Wallet gave your server for that device and
 the time, forwards an empty message to Apple and keeps nothing of it except, in memory, a count per token
-for the push limit. This service is offered only once the relay operator has set it up.
+for the push limit. The hosted relay has offered this service since November 2026.
 
 To be open about it: the relay cannot read content, but time patterns can say something about health. The
 time of a notification, and its class, can reveal for example that a dose was recorded on another of your
@@ -122,7 +123,7 @@ than stated here, by at most the length of the outage.
   binding needs a confirmation that only your app can give.
 - Token block: a keyed hash of a token the operator blocked against abuse, with the day. Kept for 365 days.
 - HealthLog server (instance): instance id, public key, tier, for a suspended or revoked server the reason
-  from a fixed list and its day, the day of registration, the week of last contact, its device limit, the
+  from a fixed list and its day, for one whose suspension was lifted that day until its probation ends, the day of registration, the week of last contact, its device limit, the
   day of its first and of its last accepted notification, the day of its last key rotation, and the last day
   it was flagged for an anomaly (a conflict challenge or too many invalid tokens).
   Deleted together with all its bindings when the server unregisters, after about 90 days (13 weeks) without
@@ -191,7 +192,9 @@ notification it was or what it said. While only very few servers use the relay, 
 reflect their traffic in aggregate: with a single active server, they are that server's. Every other figure,
 among them every count by kind of notification and the figures about registered servers and bound devices, is
 refreshed only every five minutes, and a tier with fewer than three servers is counted together with the
-others. The monitoring keeps these values for 6 months.
+others. One of these figures comes from the servers' reports about delivery (section 4): how many accepted
+notifications the devices confirmed in the last 24 hours, over all servers together and only from three hourly
+reports on, which can all come from one server. The monitoring keeps these values for 6 months.
 
 The relay also publishes day totals for everyone at https://push.healthlog.dev/stats: over the last 7 and
 30 completed UTC days, how many notifications went to Apple, the shares Apple accepted, that failed, whose
@@ -273,6 +276,11 @@ You have the right of access, rectification, erasure, restriction, data portabil
   without the cooperation of your HealthLog server, and blocks that server from binding your device again
   for 365 days, unless you turn the relay on for that server again in the app. For the same time no server
   can bind your device with a key your app does not hold without your app confirming it.
+
+All these direct requests need the key your app signed the binding with, and the relay cannot tell that key from
+one a dishonest server made up. If such a server has bound your device with a key of its own, the relay answers your
+app that it knows no binding, and the server can go on sending. You can still end it on your device: switch
+notifications for the app off in its settings, or delete the app.
 
 You can also write to privacy@healthlog.dev. Because the relay cannot identify you, include the instance id
 your app shows; do not send a device token by e-mail.

@@ -2,6 +2,7 @@ package relay
 
 import (
 	"io"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -42,20 +43,16 @@ func mustPage(page []byte, err error) []byte {
 func prefersHTML(accept []string) bool {
 	wantHTML, plain := 0.0, 0.0
 	for _, v := range accept {
-		for _, part := range strings.Split(v, ",") {
-			media, params, _ := strings.Cut(part, ";")
+		for part := range strings.SplitSeq(v, ",") {
+			media, params, _ := mime.ParseMediaType(part)
 			q := 1.0
-			for _, p := range strings.Split(params, ";") {
-				k, val, ok := strings.Cut(strings.TrimSpace(p), "=")
-				if ok && strings.EqualFold(strings.TrimSpace(k), "q") {
-					f, err := strconv.ParseFloat(strings.TrimSpace(val), 64)
-					if err != nil || f < 0 || f > 1 {
-						f = 0
-					}
-					q = f
+			if p, ok := params["q"]; ok {
+				var err error
+				if q, err = strconv.ParseFloat(p, 64); err != nil || q < 0 || q > 1 {
+					q = 0
 				}
 			}
-			switch strings.ToLower(strings.TrimSpace(media)) {
+			switch media {
 			case "text/html", "application/xhtml+xml":
 				wantHTML = max(wantHTML, q)
 			case "text/plain":

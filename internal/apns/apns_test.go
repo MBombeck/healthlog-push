@@ -75,7 +75,6 @@ func TestTemplates(t *testing.T) {
 type fixedTokens struct{}
 
 func (fixedTokens) Token() (string, int64, bool) { return "h.c.s", 1, true }
-func (fixedTokens) RequestRefresh()              {}
 
 // TestPriorities: alert 10; silent and challenge 5; a Live Activity 10 only when urgent.
 func TestPriorities(t *testing.T) {

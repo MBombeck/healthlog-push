@@ -188,3 +188,37 @@ func TestActivityUpdatesLimitedPerActivity(t *testing.T) {
 		t.Fatalf("another activity limited: %+v", res)
 	}
 }
+
+// TestStatementIsVerifiedOutsideTheLock: the Ed25519 check of a Live Activity item does not hold up everybody
+// else: it is over before the item waits for the core lock.
+func TestStatementIsVerifiedOutsideTheLock(t *testing.T) {
+	h := newHarness(t)
+	i := h.register()
+	d := newDevice(0xa9)
+	i.activate(d)
+	item := d.activity("v1", i.id, bytes.Repeat([]byte{0x3d}, 32), h.clk.Now().Unix())
+	pb, err := wire.ParsePushBody(mustJSON(wire.PushBody{Items: []wire.PushItem{item}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.r.mu.Lock()
+	s := h.r.instances[i.id]
+	before := wire.Verifications()
+	done := make(chan []ItemResult)
+	go func() {
+		res, entries, _, _ := h.r.admitBatch(s, i.id, pb, h.clk.Now())
+		h.r.collectResults(pb, entries, res)
+		done <- res
+	}()
+	for deadline := time.Now().Add(5 * time.Second); wire.Verifications() == before && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
+	got := wire.Verifications() - before
+	h.r.mu.Unlock()
+	if res := <-done; res[0].Result != "accepted" {
+		t.Fatalf("result %+v", res)
+	}
+	if got != 1 {
+		t.Fatalf("%d signature checks while the lock was held elsewhere, want 1", got)
+	}
+}

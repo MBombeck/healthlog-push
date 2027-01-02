@@ -66,13 +66,11 @@ func TestJWTShape(t *testing.T) {
 	}
 }
 
-// TestRenewalTiming: a token every 30 minutes, and one more for every refresh request, at the next step. A
-// request is answered once: the marker counts only when it was touched after the last token, and a marker
-// from the future does not count. How often Apple sees a new token is not decided here.
+// TestRenewalTiming: a token every 30 minutes. How often Apple sees a new one is not decided here.
 func TestRenewalTiming(t *testing.T) {
-	dir, rdir := t.TempDir(), t.TempDir()
+	dir := t.TempDir()
 	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	s := &Signer{Key: testKey(t), KeyID: "K", TeamID: "T", Dir: dir, RefreshDir: rdir, Now: func() time.Time { return now }}
+	s := &Signer{Key: testKey(t), KeyID: "K", TeamID: "T", Dir: dir, Now: func() time.Time { return now }}
 	step := func() bool {
 		w, err := s.Step()
 		if err != nil {
@@ -83,24 +81,9 @@ func TestRenewalTiming(t *testing.T) {
 	if !step() {
 		t.Fatal("no first token")
 	}
-	now = now.Add(10 * time.Minute)
-	if step() {
-		t.Fatal("renewed after 10 minutes without a request")
-	}
-	marker := filepath.Join(rdir, RefreshMarker)
-	_ = os.WriteFile(marker, nil, 0o600)
-	_ = os.Chtimes(marker, now, now)
-	now = now.Add(PollInterval)
-	if !step() {
-		t.Fatal("refresh request not answered at the next step")
-	}
 	now = now.Add(29 * time.Minute)
 	if step() {
-		t.Fatal("an answered request triggered a second renewal")
-	}
-	_ = os.Chtimes(marker, now.Add(time.Hour), now.Add(time.Hour))
-	if step() {
-		t.Fatal("a marker from the future triggered a renewal")
+		t.Fatal("renewed after 29 minutes")
 	}
 	now = now.Add(time.Minute)
 	if !step() {
@@ -110,7 +93,7 @@ func TestRenewalTiming(t *testing.T) {
 		t.Fatal("freshness check")
 	}
 	// A restarted signer reads the existing token and does not renew early.
-	s2 := &Signer{Key: s.Key, KeyID: "K", TeamID: "T", Dir: dir, RefreshDir: rdir, Now: func() time.Time { return now.Add(time.Minute) }}
+	s2 := &Signer{Key: s.Key, KeyID: "K", TeamID: "T", Dir: dir, Now: func() time.Time { return now.Add(time.Minute) }}
 	if w, _ := s2.Step(); w {
 		t.Fatal("restart renewed a fresh token")
 	}
@@ -191,5 +174,24 @@ func TestTokenAgeFollowsTheWallClock(t *testing.T) {
 		if w, _ := s.Step(); w {
 			t.Fatalf("clock set by %v: renewed twice", d)
 		}
+	}
+}
+
+// TestTokenOfAnotherKeyIsReplaced: after a key change the token of the old key may still lie in the volume. A
+// signer that starts with the new key replaces it at once instead of keeping it until it is due.
+func TestTokenOfAnotherKeyIsReplaced(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	old := &Signer{Key: testKey(t), KeyID: "OLD", TeamID: "T", Dir: t.TempDir(), Now: clock}
+	if w, err := old.Step(); !w || err != nil {
+		t.Fatal("no first token", err)
+	}
+	now = now.Add(time.Minute)
+	s := &Signer{Key: testKey(t), KeyID: "NEW", TeamID: "T", Dir: old.Dir, Now: clock}
+	if w, err := s.Step(); !w || err != nil {
+		t.Fatalf("the token of the old key was kept (%v)", err)
+	}
+	if w, _ := s.Step(); w {
+		t.Fatal("renewed twice")
 	}
 }

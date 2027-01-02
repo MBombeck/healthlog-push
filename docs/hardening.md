@@ -17,9 +17,10 @@ follow is recorded with its reason; those that matter for users of the relay are
 handshake that asks for nothing but the certificate authority's validation protocol) and a certificate that only the
 relay's own certificate account may obtain (CAA). There is no public SSH. Administrative access is possible only over
 a private management network, with keys; there is no password login and no root login. Outbound connections are
-limited to ports 443, 53 and 123 plus the log and metric receivers and the management network; plain HTTP only for
-the package manager. The limit is by port, not by destination and not per service: any process on the host may open
-a connection on port 443 to any address. The cloud metadata endpoint is reachable only for root. The log and metric
+limited by service user and port: the relay may reach port 443 and the provider's name servers, the signing and
+Wallet components nothing, the rest of the system ports 443, 53 and 123, the management network, the log and metric
+receivers, and port 23 of the one storage address the backup goes to. Port 443 is open to any address. The cloud
+metadata endpoint is blocked for every process. The log and metric
 receivers accept writes only. The outbound limit is also enforced outside the machine, so it holds even if someone
 gains full control of the host.
 
@@ -40,17 +41,18 @@ unprivileged users, with a read-only root filesystem, all Linux capabilities dro
 forwards port 443 to it), no privilege escalation, the default seccomp filter and an AppArmor profile of its own for each container (`deploy/apparmor/`). The small in-memory volumes the two
 containers share are mounted `noexec`, `nosuid` and `nodev`. The signing component
 has no network access at all; the relay never sees the signing key, only short-lived tokens. The Wallet
-component, once switched on, runs the same way in a third container (its own user, no network, read-only
+component, in service since 2026-11-26, runs the same way in a third container (its own user, no network, read-only
 root, no capabilities, 64 MiB, its own AppArmor profile): it holds the Wallet pass key, which the relay
 never reads, and reaches Apple only through a tunnel of the relay that dials Apple's push host and nothing
 else, with TLS from the Wallet component to Apple.
 
 **Kernel.** Kernel lockdown (integrity mode), restricted kernel pointers and logs, unprivileged BPF disabled, no IP
-forwarding, strict reverse-path filtering, core dumps disabled, unused filesystems and USB storage blocked.
+forwarding, strict reverse-path filtering, core dumps disabled, unused filesystems and USB storage blocked. The host
+has no swap, and the compose file allows the containers none.
 
 **Updates.** Security updates install automatically every day, including extended security maintenance for the
-wider package set. Kernel security fixes are applied to the running kernel through live patching. When an update needs a reboot,
-the host reboots automatically at a fixed early-morning time, checked daily; there is no weekly window.
+wider package set. Kernel security fixes are applied to the running kernel through live patching. All other updates and a reboot, when one is due, wait for
+a weekly window early on Wednesday morning.
 
 **Monitoring.** An audit trail records changes to accounts, privileged access, the relay's key files, container
 configuration and the firewall. File integrity is checked and availability is checked from outside. The relay image
@@ -60,9 +62,10 @@ finding that has a fix fails the run. The host does not scan the running contain
 access log, the system does not log martian packets, and no monitoring component reads the relay's traffic. A community
 blocklist of known attacking addresses is applied at the firewall.
 
-**What the published code covers.** The kernel measures (apart from disabling core dumps), the audit trail, file
-integrity checking, live patching and the address blocklist belong to the operator's host baseline
-and are not part of the published Ansible roles, so they cannot be verified from this repository.
+**What the published code covers.** The repository has the image, the compose file, the AppArmor profiles and the
+Ansible role that verifies and starts a release. Everything else on this page, the accounts, the firewall, the
+updates, the kernel settings and the monitoring, belongs to the operator's host baseline and cannot be verified from
+the repository.
 
 **Backups.** Only a daily export of registered instances (suspended and revoked ones with their tier and reason) and
 the blocks (device opt-outs, opt-out key pins and operator token blocks, as keyed hashes) is backed up, encrypted, to a

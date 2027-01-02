@@ -149,7 +149,7 @@ func newSim(t *testing.T) *sim {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.signer = &signer.Signer{Key: key, KeyID: "KEYID12345", TeamID: "TEAMID1234", Dir: t.TempDir(), RefreshDir: t.TempDir(), Now: clk.now}
+	s.signer = &signer.Signer{Key: key, KeyID: "KEYID12345", TeamID: "TEAMID1234", Dir: t.TempDir(), Now: clk.now}
 	s.start()
 	s.wait(0)
 	return s
@@ -165,7 +165,7 @@ func (s *sim) start() {
 		}
 	}
 	s.client = &Client{Transport: NewTransport(testRoots(s.prod.srv, s.sandbox.srv)), BaseURL: s.prod.srv.URL, SandboxURL: s.sandbox.srv.URL,
-		Topic: "t", Now: s.clk.now, Tokens: &FileTokens{Dir: s.signer.Dir, RefreshDir: s.signer.RefreshDir, Now: s.clk.now}}
+		Topic: "t", Now: s.clk.now, Tokens: &FileTokens{Dir: s.signer.Dir, Now: s.clk.now}}
 }
 
 // wait lets d pass, with the signer polling every ten seconds as in service.
@@ -302,7 +302,7 @@ func TestNoTokenChangeWithinTwentyMinutes(t *testing.T) {
 					if err := os.Remove(filepath.Join(s.signer.Dir, signer.TokenFile)); err != nil {
 						s.t.Fatal(err)
 					}
-					s.signer = &signer.Signer{Key: s.signer.Key, KeyID: "KEYID12345", TeamID: "TEAMID1234", Dir: s.signer.Dir, RefreshDir: s.signer.RefreshDir, Now: s.clk.now}
+					s.signer = &signer.Signer{Key: s.signer.Key, KeyID: "KEYID12345", TeamID: "TEAMID1234", Dir: s.signer.Dir, Now: s.clk.now}
 					s.start()
 					s.wait(10 * time.Second)
 				}
@@ -430,37 +430,6 @@ func TestRejectedTokenIsReplacedAtOnce(t *testing.T) {
 	}
 }
 
-// TestExpiredTokenAsksForAFreshOne: when Apple calls the newest token expired, the signer is asked for
-// another, but not before the present one has had its time: that is the same rule, so a wrong clock cannot
-// make the two of them send Apple a new token with every push.
-func TestExpiredTokenAsksForAFreshOne(t *testing.T) {
-	s := newSim(t)
-	marker := filepath.Join(s.signer.RefreshDir, signer.RefreshMarker)
-	asked := func() bool { _, err := os.Stat(marker); return err == nil }
-	stop := s.prod.refusing(http.StatusForbidden, "ExpiredProviderToken", func(string) bool { return true })
-	for range 20 {
-		s.push(false)
-		if asked() {
-			t.Fatal("asked for a new token within 20 minutes of the last one's first use")
-		}
-		s.wait(time.Minute)
-	}
-	s.wait(time.Minute)
-	s.push(false)
-	if !asked() {
-		t.Fatal("no refresh asked for after 21 minutes of refusals")
-	}
-	if n := len(s.prod.tokens); n != 1 {
-		t.Fatalf("Apple saw %d tokens in 21 minutes", n)
-	}
-	stop()
-	s.wait(signer.PollInterval) // the signer answers at its next poll
-	s.accepted(false)
-	if n := len(s.prod.tokens); n != 2 || s.prod.check(t) != 1 {
-		t.Fatalf("%d tokens on %d connections after the refresh, want the second on the first", n, len(s.prod.conns))
-	}
-}
-
 // TestUnrelatedKeyOpensAConnection: after a key change a live connection refuses the new key's token with
 // UnrelatedKeyIdInToken, and Apple's documentation asks for a new connection.
 func TestUnrelatedKeyOpensAConnection(t *testing.T) {
@@ -519,9 +488,7 @@ func TestLateAnswerSparesTheNewToken(t *testing.T) {
 	if cn, tok, opens := l.join(second, later); cn != c || tok != second || opens {
 		t.Fatalf("the second token did not follow on the same connection: %v %v", tok, opens)
 	}
-	if l.answered(c, first, &Result{Outcome: ProviderExpired}, later) {
-		t.Error("a new token asked for because of the old one")
-	}
+	l.answered(c, first, &Result{Outcome: ProviderExpired}, later)
 	if cn, tok, _ := l.join(third, later.Add(time.Minute)); cn != c || tok != second {
 		t.Fatalf("the second token was given up for the first one's refusal: %v", tok)
 	}

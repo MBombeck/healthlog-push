@@ -31,9 +31,7 @@
     - name: Start the stack
       when: healthlog_push_start | bool
       ansible.builtin.command:
-        argv: >-
-          {{ healthlog_push_compose_cmd + ['up', '-d', '--remove-orphans']
-             + (['--force-recreate'] if healthlog_push_secrets_changed | bool else []) }}
+        argv: "{{ healthlog_push_compose_cmd + ['up', '-d', '--remove-orphans'] }}"
       register: healthlog_push_up
       changed_when: >-
         'Started' in healthlog_push_up.stderr or 'Recreated' in healthlog_push_up.stderr
@@ -49,6 +47,8 @@
     - name: Wait for relay and signer health
       ansible.builtin.include_tasks: wait_healthy.yml
       when: healthlog_push_start | bool
+      vars:
+        healthlog_push_expected_image: "{{ healthlog_push_image }}"
 
     - name: Read the AppArmor profile of each container
       ansible.builtin.shell:
@@ -99,6 +99,8 @@
 
         - name: Wait for the previous image to report healthy
           ansible.builtin.include_tasks: wait_healthy.yml
+          vars:
+            healthlog_push_expected_image: "{{ healthlog_push_previous_image }}"
 
     - name: Fail the play
       ansible.builtin.fail:

@@ -56,8 +56,17 @@ type Invite struct {
 	ExpiresDay int    `json:"expiresDay"`
 }
 
-func (r *Relay) saveControl() error {
-	return r.st.PutControl(&r.control)
+// changeControl applies f to a copy of the operator state and takes the copy over once it is stored: a command
+// that reports an error is not in force either. f replaces slices and pointers, it does not write through them.
+// Caller holds r.mu.
+func (r *Relay) changeControl(f func(c *Control)) error {
+	next := r.control
+	f(&next)
+	if err := r.st.PutControl(&next); err != nil {
+		return err
+	}
+	r.control = next
+	return nil
 }
 
 // paused reports whether class c is paused for tier t at now, and the remaining time.
@@ -91,18 +100,22 @@ func (r *Relay) SetPause(class, tier string, d time.Duration) error {
 		}
 	}
 	keep = append(keep, Pause{Class: class, Tier: tier, Until: now.Add(d).Unix()})
-	r.control.Pauses = keep
+	if err := r.changeControl(func(c *Control) { c.Pauses = keep }); err != nil {
+		return err
+	}
 	logx.Event("admin.pause", logx.Str(logx.KClass, class), logx.Str(logx.KState, tier), logx.Int(logx.KValue, int64(d.Seconds())))
-	return r.saveControl()
+	return nil
 }
 
 // Resume removes all pauses.
 func (r *Relay) Resume() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.control.Pauses = nil
+	if err := r.changeControl(func(c *Control) { c.Pauses = nil }); err != nil {
+		return err
+	}
 	logx.Event("admin.resume")
-	return r.saveControl()
+	return nil
 }
 
 // SetRegistration sets the registration mode.
@@ -112,9 +125,11 @@ func (r *Relay) SetRegistration(mode string) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.control.Registration = mode
+	if err := r.changeControl(func(c *Control) { c.Registration = mode }); err != nil {
+		return err
+	}
 	logx.Event("admin.registration", logx.Str(logx.KState, mode))
-	return r.saveControl()
+	return nil
 }
 
 // initRegistration settles the registration mode before any request is served. A store without a stored
@@ -136,9 +151,8 @@ func (r *Relay) initRegistration(configured string) error {
 	if configured == "" {
 		configured = RegInvite
 	}
-	r.control.Registration = configured
 	logx.Event("relay.registration_mode_set", logx.Str(logx.KState, configured))
-	return r.saveControl()
+	return r.changeControl(func(c *Control) { c.Registration = configured })
 }
 
 func validRegistration(mode string) bool {
@@ -150,9 +164,12 @@ func (r *Relay) NewInvite() (string, error) {
 	code := newChallenge()[:24]
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.control.Invites = append(r.control.Invites, Invite{Hash: hashInvite(code), ExpiresDay: store.Day(r.cfg.Now()) + 7})
+	inv := Invite{Hash: hashInvite(code), ExpiresDay: store.Day(r.cfg.Now()) + 7}
+	if err := r.changeControl(func(c *Control) { c.Invites = append(slices.Clone(c.Invites), inv) }); err != nil {
+		return "", err
+	}
 	logx.Event("admin.invite")
-	return code, r.saveControl()
+	return code, nil
 }
 
 func hashInvite(code string) string {
@@ -169,41 +186,35 @@ func (r *Relay) inviteIndex(code string, today int) int {
 	return slices.IndexFunc(r.control.Invites, func(inv Invite) bool { return inv.Hash == h && inv.ExpiresDay >= today })
 }
 
-// consumeInvite removes a matching, unexpired invite. Caller holds r.mu.
+// consumeInvite removes a matching, unexpired invite; it is spent only once the store says so. Caller holds r.mu.
 func (r *Relay) consumeInvite(code string, today int) error {
 	i := r.inviteIndex(code, today)
 	if i < 0 {
 		return nil
 	}
-	next := slices.Delete(slices.Clone(r.control.Invites), i, i+1)
-	prev := r.control.Invites
-	r.control.Invites = next
-	if err := r.saveControl(); err != nil {
-		r.control.Invites = prev // spent only once the store says so; otherwise it stays valid on disk too
-		return err
-	}
-	return nil
+	return r.changeControl(func(c *Control) { c.Invites = slices.Delete(slices.Clone(c.Invites), i, i+1) })
 }
 
 // SetNotice sets or clears (empty id) the notice.
 func (r *Relay) SetNotice(id, level string, d time.Duration) error {
+	var n *Notice
+	state := "cleared"
+	if id != "" {
+		if !wire.ValidNoticeID(id) || !slices.Contains(noticeLevels, level) {
+			return errors.New("notice id must match [a-z0-9_]{1,40}, level info|planned|action_required")
+		}
+		n, state = &Notice{ID: id, Level: level}, level
+		if d > 0 {
+			n.Until = r.cfg.Now().Add(d).Unix()
+		}
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if id == "" {
-		r.control.Notice = nil
-		logx.Event("admin.notice", logx.Str(logx.KState, "cleared"))
-		return r.saveControl()
+	if err := r.changeControl(func(c *Control) { c.Notice = n }); err != nil {
+		return err
 	}
-	if !wire.ValidNoticeID(id) || !slices.Contains(noticeLevels, level) {
-		return errors.New("notice id must match [a-z0-9_]{1,40}, level info|planned|action_required")
-	}
-	n := &Notice{ID: id, Level: level}
-	if d > 0 {
-		n.Until = r.cfg.Now().Add(d).Unix()
-	}
-	r.control.Notice = n
-	logx.Event("admin.notice", logx.Str(logx.KState, level))
-	return r.saveControl()
+	logx.Event("admin.notice", logx.Str(logx.KState, state))
+	return nil
 }
 
 func (r *Relay) currentNotice(now time.Time) *Notice {
@@ -221,10 +232,11 @@ func (r *Relay) SetRecovery(untilDay int, ex *store.Export) (int, error) {
 	n := 0
 	if ex != nil {
 		var err error
-		if err := OpenExport(ed25519.PublicKey(r.cfg.Identity[32:]), r.cfg.Host, ex); err != nil {
+		today := store.Day(r.cfg.Now())
+		if err := OpenExport(ed25519.PublicKey(r.cfg.Identity[32:]), r.cfg.Host, ex, today); err != nil {
 			return 0, err
 		}
-		n, err = r.st.Import(ex, store.Day(r.cfg.Now()), r.cfg.Limits.StandardDevicesMax)
+		n, err = r.st.Import(ex, today, r.cfg.Limits.StandardDevicesMax)
 		if err != nil {
 			return n, err
 		}
@@ -238,9 +250,11 @@ func (r *Relay) SetRecovery(untilDay int, ex *store.Export) (int, error) {
 			}
 		}
 	}
-	r.control.RecoveryUntil = untilDay
+	if err := r.changeControl(func(c *Control) { c.RecoveryUntil = untilDay }); err != nil {
+		return n, err
+	}
 	logx.Event("admin.recovery", logx.Int(logx.KCount, int64(n)))
-	return n, r.saveControl()
+	return n, nil
 }
 
 func (r *Relay) inRecovery(today int) bool { return r.control.RecoveryUntil >= today }

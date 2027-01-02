@@ -1,6 +1,6 @@
 # Terms of the HealthLog push relay
 
-Version 1.1, 2026-11-22 (terms version `2026-11-21`). Served at https://push.healthlog.dev/terms.
+Version 1.2, 2027-01-02 (terms version `2026-11-21`). Served at https://push.healthlog.dev/terms.
 
 These terms apply to the hosted relay at push.healthlog.dev. The operator of a HealthLog server accepts them
 when switching the relay on for that server.
@@ -22,8 +22,8 @@ when switching the relay on for that server.
    device. Notifications can be late, arrive twice or not at all. Reminders that the app schedules on the
    device stay authoritative. Clearing a notification on your other devices is a convenience and can fail.
 
-6. Limits apply. Every server and every device is subject to the limits published in the README of
-   https://github.com/MBombeck/healthlog-push. A refusal names the limit and when to try again.
+6. Limits apply. Every server and every device is subject to the limits published at
+   https://github.com/MBombeck/healthlog-push/blob/main/docs/hosted-relay.md#limits. A refusal names the limit and when to try again.
 
 7. Suspension. A server that abuses the relay, sends to devices that did not agree, or breaks these terms
    can be throttled, suspended or revoked. A suspended server receives the reason from a fixed list with

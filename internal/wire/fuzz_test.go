@@ -2,6 +2,7 @@ package wire
 
 import (
 	"encoding/hex"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -65,7 +66,7 @@ func FuzzPushItems(f *testing.F) {
 				t.Fatal("alert without collapse accepted")
 			}
 			_ = it.VerifyActivity(testHost, "6f1c2a4e-1b9d-4c3e-8a7f-0d2b5e9c1a37", 1795000000)
-			if it.State != nil && it.State.Check(1795000000) && !oneOf(*it.State.Status, StateStatuses) {
+			if it.State != nil && it.State.Check(1795000000) && !slices.Contains(StateStatuses, *it.State.Status) {
 				t.Fatal("content state outside the template accepted")
 			}
 		}

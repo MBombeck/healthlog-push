@@ -7,6 +7,7 @@ import (
 	"github.com/MBombeck/healthlog-push/internal/apns"
 	"github.com/MBombeck/healthlog-push/internal/store"
 	"github.com/MBombeck/healthlog-push/internal/wire"
+	"github.com/MBombeck/healthlog-push/keys"
 )
 
 // Operational metrics about the relay's own work. Every label below comes from a closed set fixed in this
@@ -66,9 +67,6 @@ var liveMetrics = []string{
 // code.
 func LiveMetrics() []string { return slices.Clone(liveMetrics) }
 
-// identitySlots are the labels of hlp_deliveries_by_key_slot_total; keys.Slots in the main package.
-var identitySlots = []string{"current", "next", "emergency", "unpinned"}
-
 func kindOf(it *wire.Item) string {
 	switch it.Class {
 	case wire.ClassAlert:
@@ -86,12 +84,10 @@ func kindOf(it *wire.Item) string {
 }
 
 func (r *Relay) identitySlot() string {
-	for _, s := range identitySlots {
-		if s == r.cfg.IdentitySlot {
-			return s
-		}
+	if slices.Contains(keys.Slots, r.cfg.IdentitySlot) {
+		return r.cfg.IdentitySlot
 	}
-	return "unpinned"
+	return keys.SlotUnpinned
 }
 
 // observeSend records one request to Apple: in total and by kind, and, when Apple answered, the time from
@@ -99,7 +95,12 @@ func (r *Relay) identitySlot() string {
 func (r *Relay) observeSend(kind string, accepted time.Time, res apns.Result) {
 	r.Metrics.Inc("hlp_apns_requests_total")
 	r.Metrics.Inc("hlp_apns_sends_total", "kind", kind)
-	if res.Outcome == apns.NoProviderToken || (res.Outcome == apns.Unavailable && res.Reason == "transport") {
+	switch {
+	case res.Outcome == apns.NoProviderToken:
+		r.Metrics.Inc("hlp_apns_failures_total", "cause", failNoToken)
+		return
+	case res.Outcome == apns.Unavailable && res.Reason == failTransport:
+		r.Metrics.Inc("hlp_apns_failures_total", "cause", failTransport)
 		return
 	}
 	now := r.cfg.Now()
@@ -111,6 +112,12 @@ func (r *Relay) observeSend(kind string, accepted time.Time, res apns.Result) {
 	}
 	r.Metrics.Inc("hlp_apns_rejections_total", "reason", apns.ReasonLabel(res.Reason))
 }
+
+// Causes of hlp_apns_failures_total: a send that has no answer of Apple's.
+const (
+	failTransport = "transport" // no connection, or no answer in time; the reason internal/apns gives it
+	failNoToken   = "no_provider_token"
+)
 
 // Connection kinds of hlp_apns_connections_total.
 const (
@@ -149,6 +156,8 @@ func (r *Relay) describeOperational() {
 	m.Help("hlp_apns_connections_total", "Requests to Apple by connection: new (opened for it) or reused.")
 	m.Help("hlp_delivery_latency_seconds", "Time from the relay accepting an item to Apple's answer.")
 	m.Help("hlp_apns_rejections_total", "Apple refusals by Apple's reason code; unknown reasons are other.")
+	m.Help("hlp_apns_failures_total", "Sends without an answer from Apple, by cause.")
+	m.Help("hlp_receipts", "Pushes accepted, and of those confirmed by devices, as instances reported over 24 hours.")
 	m.Help("hlp_push_retries_total", "Items an instance sent again under a ref the relay still remembers.")
 	m.Help("hlp_queue_depth", "Jobs waiting in the send queue.")
 	m.Help("hlp_liveactivity_priority_total", "Live Activity pushes by Apple priority.")
@@ -162,38 +171,26 @@ func (r *Relay) describeOperational() {
 	// Every series of the closed sets exists from the start, so a series does not appear only once
 	// something happens.
 	m.Add("hlp_apns_requests_total", 0)
-	for _, k := range pushKinds {
-		m.Add("hlp_apns_sends_total", 0, "kind", k)
-	}
-	for _, c := range []string{connNew, connReused} {
-		m.Add("hlp_apns_connections_total", 0, "connection", c)
-	}
-	for _, reason := range apns.ReasonLabels() {
-		m.Add("hlp_apns_rejections_total", 0, "reason", reason)
-	}
-	for _, a := range []string{"replayed", "joined"} {
-		m.Add("hlp_push_retries_total", 0, "answer", a)
-	}
-	for _, p := range []string{"5", "10"} {
-		m.Add("hlp_liveactivity_priority_total", 0, "priority", p)
-	}
-	for _, k := range []string{"sync", "wake"} {
-		m.Add("hlp_silent_budget_refused_total", 0, "kind", k)
-	}
-	for _, w := range activityRefusals {
-		m.Add("hlp_activity_refused_total", 0, "why", w)
-	}
-	for _, s := range identitySlots {
-		m.Add("hlp_deliveries_by_key_slot_total", 0, "slot", s)
-	}
-	for _, reason := range registrationRejections {
-		m.Add("hlp_registrations_rejected_total", 0, "reason", reason)
-	}
-	for _, s := range rateSurfaces {
-		m.Add("hlp_rate_limited_total", 0, "surface", s)
-	}
-	for _, c := range refusalCodes {
-		m.Add("hlp_refusals_total", 0, "code", c)
+	for _, set := range []struct {
+		name, label string
+		values      []string
+	}{
+		{"hlp_apns_sends_total", "kind", pushKinds},
+		{"hlp_apns_connections_total", "connection", []string{connNew, connReused}},
+		{"hlp_apns_rejections_total", "reason", apns.ReasonLabels()},
+		{"hlp_apns_failures_total", "cause", []string{failTransport, failNoToken}},
+		{"hlp_push_retries_total", "answer", []string{"replayed", "joined"}},
+		{"hlp_liveactivity_priority_total", "priority", []string{"5", "10"}},
+		{"hlp_silent_budget_refused_total", "kind", []string{"sync", "wake"}},
+		{"hlp_activity_refused_total", "why", activityRefusals},
+		{"hlp_deliveries_by_key_slot_total", "slot", keys.Slots},
+		{"hlp_registrations_rejected_total", "reason", registrationRejections},
+		{"hlp_rate_limited_total", "surface", rateSurfaces},
+		{"hlp_refusals_total", "code", refusalCodes},
+	} {
+		for _, v := range set.values {
+			m.Add(set.name, 0, set.label, v)
+		}
 	}
 	m.Set("hlp_queue_depth", 0)
 	r.describeStops()
@@ -203,7 +200,7 @@ func (r *Relay) describeOperational() {
 // Results of hlp_push_total that say the relay or Apple did not take an item for a reason that is not the
 // instance's; the alert table of docs/operations.md watches them. With the three classes they exist from the
 // start.
-var alertPushResults = []string{"apns_unavailable", "relay_misconfigured", "apns_rejected", "queue_full", "maintenance"}
+var alertPushResults = []string{"apns_unavailable", "relay_misconfigured", "apns_rejected", "queue_full", "maintenance", "global"}
 
 // bindingResults are the values of hlp_bindings_total.
 var bindingResults = []string{"bound", "conflict", "challenge_resolved", "opt_out_lifted", "unbound_instance",

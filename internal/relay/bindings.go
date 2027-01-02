@@ -35,10 +35,6 @@ func (r *Relay) handleBind(w http.ResponseWriter, req *http.Request) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if !r.stillThere(s) {
-		r.fail(w, req, http.StatusUnauthorized, errBody{Error: "unknown_instance"})
-		return
-	}
 	// A challenge push is queued and sent after this request has been answered, so it must not inherit the
 	// request context.
 	status, resp, e := r.bindLocked(s, b, now) //nolint:contextcheck // queued send outlives the request
@@ -52,7 +48,7 @@ func (r *Relay) handleBind(w http.ResponseWriter, req *http.Request) {
 func (r *Relay) bindLocked(s *instState, b *wire.Bind, now time.Time) (int, *bindResp, *errBody) {
 	id := s.rec.ID
 	today := store.Day(now)
-	if r.instances[id] == nil { // deleted between authentication and this call
+	if !r.stillThere(s) { // deleted between authentication and this call
 		return http.StatusUnauthorized, nil, &errBody{Error: "unknown_instance"}
 	}
 	if !r.cfg.Environments[b.Env] {
@@ -82,6 +78,7 @@ func (r *Relay) bindLocked(s *instState, b *wire.Bind, now time.Time) (int, *bin
 	same := cur != nil && cur.InstanceID == id
 	nb := newBinding(id, kh, b.Seq, b.Env, b.Consent, today)
 	if same {
+		// The soft-invalid day stays behind: the device has just renewed the token, so its next push is a first try.
 		nb.State, nb.LastSuccessDay, nb.AlertsToday, nb.AlertsDay = cur.State, cur.LastSuccessDay, cur.AlertsToday, cur.AlertsDay
 		if bytes.Equal(cur.KeyHash, kh) { // the Live Activity consent belongs to the key that signed it
 			nb.LAConsentVersion, nb.LAConsentDay = cur.LAConsentVersion, cur.LAConsentDay
@@ -256,7 +253,9 @@ func (r *Relay) handleUnbindSelf(w http.ResponseWriter, req *http.Request) {
 	defer r.mu.Unlock()
 	m := r.tokenMAC(u.Token)
 	b := r.bindings[m]
-	if !valid || b == nil || b.InstanceID != u.InstanceID || !bytes.Equal(b.KeyHash, keyHash(u.BindingKey)) {
+	// A statement that has ended a binding does not end the one the device made afterwards.
+	left, used := r.recentOptOuts[m+"\x00"+u.InstanceID]
+	if !valid || b == nil || b.InstanceID != u.InstanceID || !bytes.Equal(b.KeyHash, keyHash(u.BindingKey)) || used && u.Iat <= left {
 		r.appFailLocked(w, req, http.StatusNotFound, errBody{Error: "binding_unknown"})
 		return
 	}

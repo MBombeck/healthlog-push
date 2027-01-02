@@ -1,4 +1,9 @@
 ---
+# Not settings: compose.yaml and the image name the same users.
+healthlog_push_relay_uid: 65532
+healthlog_push_signer_uid: 65533
+healthlog_push_wallet_uid: 65534
+healthlog_push_gid: 65530
 healthlog_push_compose_cmd:
   - docker
   - compose

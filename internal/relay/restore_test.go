@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -194,7 +195,8 @@ func TestAbuseBlocksSurviveRestore(t *testing.T) {
 }
 
 // TestEditedExportRefused: the export is signed with the relay identity key; an edited file, one signed by
-// another key or one for another host is refused, so a change in the backup path cannot lift a block.
+// another key or one for another host is refused, so a change in the backup path cannot lift a block. An old one
+// is taken with an alert.
 func TestEditedExportRefused(t *testing.T) {
 	old := newHarness(t)
 	i := old.register()
@@ -206,6 +208,7 @@ func TestEditedExportRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	other := newHarness(t)
 	same := newHarness(t, func(c *Config) { c.MACKeys, c.Identity = old.r.cfg.MACKeys, old.r.cfg.Identity })
 	edited := *ex
 	edited.Instances = append([]store.ExportedInst(nil), ex.Instances...)
@@ -213,12 +216,18 @@ func TestEditedExportRefused(t *testing.T) {
 	if _, err := same.r.SetRecovery(99999, &edited); err == nil {
 		t.Fatal("edited export imported")
 	}
-	other := newHarness(t)
 	if _, err := other.r.SetRecovery(99999, ex); err == nil {
 		t.Fatal("export of another relay imported")
 	}
 	if _, err := same.r.SetRecovery(99999, ex); err != nil {
 		t.Fatalf("genuine export refused: %v", err)
+	}
+	if strings.Contains(same.logs.String(), "store.old_export") {
+		t.Error("today's export reported as old")
+	}
+	same.clk.Add(3 * oneDay)
+	if _, err := same.r.SetRecovery(99999, ex); err != nil || !strings.Contains(same.logs.String(), `"store.old_export"`) {
+		t.Errorf("an export of three days ago imported without a word (%v)", err)
 	}
 }
 

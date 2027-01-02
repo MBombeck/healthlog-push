@@ -63,11 +63,11 @@ func (r *Relay) flushLocked() {
 // day change the retention, promotion and export tasks. A watchdog ends the process when the core lock or
 // this loop stops making progress (see watchdog.go).
 func (r *Relay) Run(ctx context.Context) {
-	r.loopBeat.Store(time.Now().UnixNano())
+	r.loopBeat.Store(uptime())
 	go newWatchdog().run(ctx, r)
 	r.Daily()
 	r.PollWallet(ctx)
-	r.loopBeat.Store(time.Now().UnixNano())
+	r.loopBeat.Store(uptime())
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	for {
@@ -77,7 +77,7 @@ func (r *Relay) Run(ctx context.Context) {
 		case <-t.C:
 			r.Tick()
 			r.PollWallet(ctx)
-			r.loopBeat.Store(time.Now().UnixNano())
+			r.loopBeat.Store(uptime())
 		}
 	}
 }
@@ -156,7 +156,8 @@ func (r *Relay) logSummaryLocked(now time.Time) {
 	if r.activeInstancesLocked() >= fewInstances {
 		period, name = time.Minute, "minute"
 	}
-	if now.Sub(r.summary.start) < period {
+	// The ticker comes a little early or late, and the line belongs to every tick.
+	if now.Sub(r.summary.start) < period-5*time.Second {
 		return
 	}
 	var p95 int64
@@ -273,8 +274,9 @@ func (r *Relay) pruneMemoryLocked(today int) {
 	}
 }
 
-// promoteLocked moves a probation instance to standard after seven days with at least one delivered push
-// and no anomaly, and raises a standard instance's device limit to 80 after 30 quiet days above 80 % use.
+// promoteLocked moves a probation instance to standard after seven days, counted anew from an unsuspend, with
+// at least one delivered push and no anomaly, and raises a standard instance's device limit to 80 after 30
+// quiet days above 80 % use.
 func (r *Relay) promoteLocked(s *instState, today int) {
 	in := s.rec
 	// A flag counts for the day it was raised and the next one: the daily run can come up to a minute after
@@ -285,8 +287,8 @@ func (r *Relay) promoteLocked(s *instState, today int) {
 	}
 	switch in.Tier {
 	case store.TierProbation:
-		if today-in.CreatedDay >= 7 && in.FirstDeliveryDay != 0 && !r.suspiciousLocked(in.ID, today) && !flagged {
-			in.Tier, in.QuietSinceDay = store.TierStandard, today
+		if today-max(in.CreatedDay, in.ReasonDay) >= 7 && in.FirstDeliveryDay != 0 && !r.suspiciousLocked(in.ID, today) && !flagged {
+			in.Tier, in.QuietSinceDay, in.ReasonDay = store.TierStandard, today, 0
 			logx.Event("instance.promoted", logx.Str(logx.KState, store.TierStandard))
 		}
 	case store.TierStandard:

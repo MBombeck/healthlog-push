@@ -16,12 +16,9 @@ func (r *Relay) SetWalletBlock(id string, blocked bool) error {
 	if s == nil {
 		return errors.New("unknown instance")
 	}
-	next := *s.rec
-	next.WalletBlocked = blocked
-	if err := r.st.PutInstance(&next); err != nil {
+	if err := r.changeInstance(s, func(in *store.Instance) { in.WalletBlocked = blocked }); err != nil {
 		return err
 	}
-	*s.rec = next
 	if blocked {
 		logx.Event("admin.wallet_block")
 	} else {

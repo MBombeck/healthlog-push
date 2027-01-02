@@ -5,9 +5,9 @@
 # and set HLP_APPARMOR_RELAY=healthlog-push-relay (docs/self-hosting.md, "AppArmor").
 #
 # The relay reads its own secrets (never the signer's), the CA roots and the resolver files, writes the
-# store and the admin socket in /data, the certificate cache in /acme, the export in /export and the
-# refresh marker in /run/jwt-refresh, and reads the provider token from /run/jwt. It needs TCP and UDP
-# for TLS, ACME, APNs, DNS and the loopback metrics listener, and no capability at all.
+# store and the admin socket in /data, the certificate cache in /acme and the export in /export, and reads
+# the provider token from /run/jwt. It needs TCP and UDP for TLS, ACME, APNs, DNS and the loopback metrics
+# listener, and no capability at all.
 abi <abi/3.0>,
 
 #include <tunables/global>
@@ -56,8 +56,6 @@ profile healthlog-push-relay flags=(attach_disconnected,mediate_deleted) {
   /export/** rwk,
   /run/jwt/ r,
   /run/jwt/token r,
-  /run/jwt-refresh/ r,
-  /run/jwt-refresh/refresh rw,
   /run/wallet/ r,
   /run/wallet/wallet.sock rw,
   /run/wallet/apns.sock rw,

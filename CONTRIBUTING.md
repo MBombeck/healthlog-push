@@ -45,15 +45,8 @@ The container image builds with:
 docker build -t healthlog-push:dev .
 ```
 
-The release pipeline (multi-arch build, signature, SBOM and provenance attestations, signed binary checksums,
-and their verification) is rehearsed locally against a throwaway registry and key with:
-
-```sh
-scripts/release-dry-run.sh [version]
-```
-
-It needs docker with buildx, cosign, syft, crane and Go. Run it before tagging a release; what a real
-release produces and how to verify it is in [docs/release-verification.md](docs/release-verification.md).
+What a release produces and how to verify it is in
+[docs/release-verification.md](docs/release-verification.md).
 
 ## Coding style
 
@@ -69,7 +62,7 @@ A change to a rule (a limit, a validation, a protocol check) comes with a test t
 
 A change to a security property also updates [docs/security-invariants.md](docs/security-invariants.md), which maps every invariant to the tests that hold it; `TestInvariantsNameRealTests` fails when a test named there does not exist.
 
-When tests run: locally with the commands under [Building and testing](#building-and-testing), and in CI on every pull request and on every push to `main` (`.github/workflows/ci.yml`: build, vet, tests with the race detector, govulncheck, every fuzz target for 20 seconds, the spec vectors, the image build; `.github/workflows/lint.yml`: golangci-lint). A pull request is merged only when all of them and CodeQL are green. The result of every run is public on the pull request and under the repository's Actions tab.
+When tests run: locally with the commands under [Building and testing](#building-and-testing), and in CI on every pull request and on every push to `main` (`.github/workflows/ci.yml`: build, vet, tests with the race detector, govulncheck, every fuzz target for 20 seconds, the spec vectors, the image build, golangci-lint). A pull request is merged only when all of them and CodeQL are green. The result of every run is public on the pull request and under the repository's Actions tab.
 
 Coverage: CI measures statement coverage across all packages (`go test -coverpkg=./... -coverprofile=cover.out ./...`), prints the figure in the run summary and fails below 80 %. A change that lowers coverage below that floor needs tests, not a lower floor.
 

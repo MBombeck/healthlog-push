@@ -6,6 +6,55 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [1.0.15] - 2027-01-02
+
+### Added
+
+- `hlp_apns_failures_total{cause}` counts requests to Apple that got no answer, by where they stopped: on the way
+  (`transport`) or for want of a provider token. `hlp_receipts{kind}` shows how many of the accepted pushes the
+  devices confirmed, over all servers and only from three reports on. `hlp_push_total{result="global"}` exists from
+  the start, so an alert on the relay-wide limit sees its first step.
+
+### Changed
+
+- The Ansible role waits until `https://<public host>/version`, fetched from the control node, shows the digest of
+  the deployed image. A release with a broken certificate or redirect passed before. The check is on by default: from
+  a control node that cannot reach the public name, a healthy release is rolled back too. Set
+  `healthlog_push_check_public: false` there.
+- `hlp_requests_total` no longer counts the container's own health check, which was half of it.
+- The privacy notice (version 1.6) and the terms (version 1.2) say what the direct opt-out and the withdrawal of
+  the Live Activity consent cannot do against a server that made up a key of its own, that Wallet signing is in
+  service, and where the limits are. The consent text is unchanged.
+- An image is signed and tagged `latest` only after the vulnerability scan and the comparison of its binaries.
+- The threat model says that registration on the hosted relay is open and what then limits misleading Wallet passes.
+- Built with golang.org/x/crypto v0.62.0 and golang.org/x/net v0.65.0.
+
+### Fixed
+
+- An admin command that could not be stored is no longer in force. `admin limits`, `pause`, `resume`,
+  `registration`, `notice` and `recovery` reported the error and held until the next restart; `admin invite` gave
+  out a code that was gone then.
+- A device that renews its binding after Apple called its token invalid starts over: the next push is sent at once,
+  as before, and a second such answer no longer deletes the binding. Only one on a later day does.
+- An opt-out statement works once. Whoever read it on its way could send it again within five minutes and end the
+  binding the device had made since.
+- `admin unsuspend` puts a server back on probation for seven days. One that had registered more than a week before
+  was promoted with the next daily run.
+- `relay.summary` is written every minute. Every third line was missing, and the next one covered two minutes.
+- A clock set forward by more than three minutes no longer makes the watchdog end a healthy relay.
+- A signer that starts with another key replaces the token it finds. It kept the old key's for up to 30 minutes.
+- Activity statements are checked before the core lock is taken, as the documents said.
+- A restore from a registry export of three days ago or more is reported as `store.old_export`: blocks and opt-outs
+  made since are missing from it.
+
+### Removed
+
+- The refresh channel from the relay to the signer: `HLP_JWT_REFRESH_DIR` and the volume `jwt-refresh`. It was never
+  needed. The compose file of this release works with the image of 1.0.14 and the other way round.
+- The Ansible roles `base`, `firewall` and `docker`, which no host used. The tag v1.0.14 has them. The role variables
+  for the container users go too; the compose file fixes them.
+- `scripts/release-dry-run.sh`.
+
 ## [1.0.14] - 2026-12-24
 
 ### Security
@@ -717,6 +766,7 @@ First release.
   `HLP_MIN_CLIENT_VERSION`; the admin socket default follows `HLP_DATA_DIR` for server and client; a failing
   listener makes the process exit with an error.
 
+[1.0.15]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.15
 [1.0.14]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.14
 [1.0.13]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.13
 [1.0.12]: https://github.com/MBombeck/healthlog-push/releases/tag/v1.0.12

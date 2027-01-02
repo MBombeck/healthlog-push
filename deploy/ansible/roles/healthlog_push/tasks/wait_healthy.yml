@@ -31,3 +31,17 @@
   retries: "{{ healthlog_push_health_retries }}"
   delay: "{{ healthlog_push_health_delay }}"
   changed_when: false
+
+# From the control node, through DNS, the redirect of port 443 and the certificate. The relay's own check asks the
+# loopback listener, so it passes with a broken way in, and that release would become the one to roll back to.
+- name: Wait for the public name to answer with this image
+  when: healthlog_push_check_public | bool
+  delegate_to: localhost
+  become: false
+  ansible.builtin.uri:
+    url: "https://{{ healthlog_push_public_host }}/version"
+    return_content: true
+  register: healthlog_push_public_version
+  until: (healthlog_push_public_version.json | default({})).imageDigest | default('') == healthlog_push_expected_image.split('@')[1]
+  retries: "{{ healthlog_push_health_retries }}"
+  delay: "{{ healthlog_push_health_delay }}"

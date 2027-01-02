@@ -80,6 +80,8 @@ The operator's monitoring keeps the scraped values for **6 months**, then delete
 | `hlp_apns_connections_total` | requests the relay sends to Apple, by whether the request opened a new connection or went over one already open | `connection` (new, reused) | how often a push pays for a new TCP and TLS setup to Apple (two or three extra round trips); the share of `reused` is the connection reuse ratio | every 5 min |
 | `hlp_delivery_latency_seconds` | time from the relay accepting an item to Apple's answer, in nine coarse buckets (0.05 s to 10 s) | none | how long delivery takes, and whether it is slowing down | live |
 | `hlp_apns_rejections_total` | Apple's refusals | `reason` (Apple's documented reason codes, anything else as `other`) | telling a relay defect from a token problem | live |
+| `hlp_apns_failures_total` | requests to Apple that got no answer, which are in no latency and in no refusal | `cause` (transport: no connection, or no answer in time; no_provider_token: the signer has written none to send with) | telling the way to Apple and the signer apart from Apple's own answers | every 5 min |
+| `hlp_receipts` | pushes the instances reported for the last 24 hours in their hourly receipts, over all of them; both zero while fewer than three reports or fewer than 20 pushes are in it | `kind` (accepted: taken by the relay; confirmed: of those, confirmed by a device) | the only sign that pushes arrive on the devices and not only at Apple | every 5 min |
 | `hlp_liveactivity_priority_total` | Live Activity pushes | `priority` (10, 5) | checking that only due doses use the device's priority 10 budget | every 5 min |
 | `hlp_push_retries_total` | items an instance sent again under a ref the relay still remembered | `answer` (replayed, joined) | whether instances retry too eagerly | every 5 min |
 | `hlp_queue_depth` | jobs waiting in the send queue | none | capacity | every 5 min |
@@ -95,7 +97,7 @@ The operator's monitoring keeps the scraped values for **6 months**, then delete
 | `hlp_bindings_total` | binding events | `result` (bound, conflict, challenge_resolved, opt_out_lifted, unbound_instance, unbound_self, liveactivity_consent, liveactivity_consent_withdrawn) | whether binding works | every 5 min |
 | `hlp_challenges_total` | challenge pushes sent | `result` (Apple's classified outcome) | whether conflict challenges reach devices | every 5 min |
 | `hlp_invalid_budget_exceeded_total` | times an instance exceeded its invalid-token budget | none | an abuse alarm; which instance it was is only in the admin socket | every 5 min |
-| `hlp_requests_total` | HTTP responses | `status` (2xx, 4xx, 5xx) | error rates | live |
+| `hlp_requests_total` | HTTP responses of the public API; the container's own health check on the metrics port is not counted | `status` (2xx, 4xx, 5xx) | error rates | live |
 | `hlp_refusals_total` | requests refused as a whole | `code` (the `error` of the answer, from the fixed lists in [protocol.md](../spec/protocol.md) and [wallet.md](../spec/wallet.md); the errors that tell a server it is suspended, revoked or blocked for Wallet count together as blocked) | why requests are refused: a server with a wrong clock, one that is too old, a scanner, or the relay itself | every 5 min |
 | `hlp_body_budget_refused_total` | requests refused because the budget for request bodies in flight was full | none | flood detection | every 5 min |
 | `hlp_body_share_refused_total` | requests refused because one origin had more request bodies in flight than its share of that budget; not whose | none | telling one busy or hostile origin from a flood that affects everybody | every 5 min |
@@ -163,6 +165,11 @@ entry here.
 
 Newest first:
 
+- **2027-01-02** Relay v1.0.15, deployed to the hosted relay on 2027-01-02. No key rotation and no
+  deprecation. For clients: a device that renews its binding after Apple called its token invalid starts over, so
+  the next such answer no longer deletes the binding. A direct opt-out statement works once; sent again within
+  five minutes it is answered `404 binding_unknown`. Nothing else changes in the protocol. The privacy notice is
+  version 1.6 and the terms are version 1.2; the consent text is unchanged.
 - **2026-12-24** Relay v1.0.14, deployed to the hosted relay on 2026-12-24. No key rotation and no
   deprecation. For clients: the request bodies in flight from one IPv4 address or IPv6 /64 are limited to 1 MiB
   and from one IPv6 /48 to 2 MiB, within the 32 MiB for everybody; over it the answer is the known `503

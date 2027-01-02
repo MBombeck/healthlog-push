@@ -14,7 +14,8 @@ cd /srv/healthlog-push/compose
 
 ## Deploy
 
-A deploy changes exactly one thing: the image digest. The Ansible role does every step below and refuses a
+A deploy changes the image digest, and with it the compose file and, where you load them, the AppArmor profiles
+of that release. The Ansible role does every step below and refuses a
 tag without a digest; use it ([deploy/ansible/README.md](../deploy/ansible/README.md#deploying-a-release)).
 By hand, the order is the same:
 
@@ -47,8 +48,9 @@ By hand, the order is the same:
    docker compose ps signer      # must show "healthy": a provider token younger than 60 minutes
    ```
 
-6. **Record.** `echo "$IMAGE" > /srv/healthlog-push/deployed-digest`, and check from outside:
-   `curl -s https://push.example.org/version` shows the new `imageDigest`.
+6. **Look from outside.** `curl -s https://push.example.org/version` shows the new `imageDigest`. The role does this
+   from the control node and counts it as part of the gate.
+7. **Record.** `echo "$IMAGE" > /srv/healthlog-push/deployed-digest`.
 
 If the gate fails, look at `/healthz` before rolling back. `status` depends only on the relay's own facts:
 `down` when the relay has no fresh provider token from the signer or Apple rejected a renewed one,
@@ -58,7 +60,9 @@ therefore cannot hold up a deploy through them.
 
 ## Rollback
 
-The role rolls back by itself when the gate fails. By hand: put the previous image from `deployed-digest`
+The role rolls back by itself when the gate fails. It puts back the image, not the compose file or the AppArmor
+profiles; when a release changed those, the changelog says so, and a rollback by hand takes them from the tag of
+the release you go back to. By hand: put the previous image from `deployed-digest`
 back into `HLP_IMAGE` and `HLP_IMAGE_DIGEST`, `docker compose up -d`, and run the health gate again. A
 rollback does not touch `/data`, `/export` or `/acme`.
 
@@ -223,8 +227,9 @@ stored in the instance record and travel in the export; the record is kept for 3
 A revoked instance cannot be suspended (the command is refused), so a revocation cannot be undone by a
 suspend and an unsuspend.
 
-`unsuspend <id>` returns a suspended instance to `probation` (not to its previous tier) and clears the
-reason.
+`unsuspend <id>` returns a suspended instance to `probation` (not to its previous tier) for at least seven
+days, like a new one, and clears the reason. The day of the `unsuspend` stays in the record until the
+promotion.
 
 `revoke <id> [reason]` deletes every binding of the instance and keeps its record as `revoked`, in one
 transaction, so the key cannot register again; the reason defaults to `abuse`. The record expires 365 days
@@ -368,16 +373,18 @@ Every secret file is owned by the container user that reads it (relay 65532, sig
 Keep every value in your secret store first, then write the file. With the Ansible role, change the
 variable and rerun the role. The role writes a fingerprint of all secrets as `HLP_SECRETS_REV` into `.env`
 and the compose environment, so compose recreates the containers whenever the secrets differ from those the
-running containers started with, also when an earlier run wrote the files and then failed.
+running containers started with, also when an earlier run wrote the files and then failed. The fingerprint is
+taken from the variables, not from the files. So a key that you replaced by hand has to go into the role's
+variables before the next run: that run writes the old key back, and a container then takes it up at some later
+restart.
 
 ### APNs key
 
 1. Create a new APNs key in the Apple developer account and note its key id.
 2. Write it to `secrets/signer/apns.p8` and set `HLP_APNS_KEY_ID` (and `HLP_APNS_TEAM_ID` if it changed) in
    `.env`.
-3. Restart both containers together, so that the shared tmpfs is emptied and the signer signs with the new
-   key at once (otherwise it keeps a still-valid token from the old key for up to 30 minutes):
-   `docker compose down && docker compose up -d`.
+3. `docker compose up -d --force-recreate`. The signer replaces the token of the old key when it starts, and the
+   restarted relay sends with the new one within seconds.
 4. Run the health gate, send one push to a test device, and check that `hlp_push_total{result="accepted"}`
    rises and `relay_misconfigured` does not appear.
 5. Revoke the old key in the Apple developer account.
@@ -475,10 +482,14 @@ table does not list, or when the table names a log line the code does not write.
 | `hlp_apns_misconfigured == 1`, log `apns.provider_token_rejected` | a renewed provider token was rejected too: Apple refuses the key, the team or the key's environment (`reason` of `hlp_apns_rejections_total` says which); the relay stopped sending. With `state` `stopped_sandbox` only sandbox items are refused and `/healthz` stays `ok`; the gauge is 1 then as well | compare `date -u` on the host with the real time first: with a clock that was ahead the stop ends by itself within a minute once it is right. Otherwise fix the key or the ids, then restart or `admin breaker reset-apns` |
 | `hlp_provider_token_age_seconds` above 2400 or at -1 | the signer writes a provider token every 30 minutes and is late; once the last one is 55 minutes old the relay stops sending (`no_provider_token`) | `docker compose ps signer` and the `signer.*` log lines |
 | `hlp_breaker_open == 1`, log `breaker.opened` | more than 30 % of at least 20 sends to established bindings (bindings that had a push accepted) failed with token errors, from at least three instances | look for a wrong topic, environment or key, or a bad image; roll back if a deploy preceded it; do not close by hand before the cause is fixed |
-| `hlp_db_writable == 0`, log `store.write_failed` or `store.check_failed` | the store cannot be written; pushes continue, bindings and registrations are refused | check disk space and the file; the flag clears on the next successful write; see [Restore](#restore) |
+| `hlp_db_writable == 0`, log `store.write_failed` or `store.check_failed` | the store cannot be written; pushes continue, bindings and registrations are refused, and so is every admin command that has to be stored, `admin pause` among them | check disk space and the file; the flag clears on the next successful write; see [Restore](#restore). To stop sending meanwhile, stop the relay container; `admin breaker open` works without the store but holds for 10 minutes only |
 | log `store.damaged_moved_aside`, `store.imported_export` | the relay started from a damaged database and restored the registry | expected after damage; watch registrations during the recovery window |
+| log `store.old_export` (`value`: its age in days) | the registry was restored from an export of three days ago or more: suspensions, revocations and opt-outs made since are missing | look for a newer export in the backup and in the host's log for what was blocked since; repeat the blocks |
 | log `relay.watchdog` (`reason` `lock` or `loop`), or the signer exiting after `signer.write_failed` | the relay or signer hung or could not write its token for about a minute and ended itself; the restart policy starts it again | expected to recover by itself; if it repeats, check disk, tmpfs volumes and the host's load, and report the version |
 | rising `hlp_push_total{result="apns_unavailable"}` or `{result="relay_misconfigured"}` | Apple unreachable, or a stop of the first row; the items of push requests refused as a whole for a rejected key or an open breaker count here too | `hlp_push_stopped` first; when it is 0 for every reason, the host's egress to Apple on 443 and Apple's status |
+| rising `hlp_apns_failures_total{cause}` | sends that got no answer: `transport` is the way to Apple, `no_provider_token` the signer | `transport`: the host's egress to Apple on 443 and Apple's status. `no_provider_token`: `docker compose ps signer` and the `signer.*` log lines |
+| rising `hlp_push_total{result="global"}` | the relay-wide limit per minute, or the pool all probation instances share, refuses items; servers send them again | `globalLimitPerMinute` in `admin stats`; one instance with many pushes: abuse runbook |
+| `hlp_receipts{kind="confirmed"}` below 0.8 of `hlp_receipts{kind="accepted"}` for hours, `delivery` `degraded` on `/healthz` | Apple took the pushes and the devices did not confirm them | Apple's status and recent releases of the app and the server; a few devices switched off do not turn it |
 | rising `hlp_push_total{result="apns_rejected"}` | Apple answers 4xx other than token errors: a request defect | check recent deploys; the reasons appear in the `errors` map of the `relay.summary` log line |
 | `increase(hlp_silent_paused_total) > 0`, log `apns.throttled` | Apple throttled more than 2 % of sends; silent pushes are off for 15 minutes | check for an instance flooding silent pushes; consider `admin pause --class silent` |
 | `increase(hlp_invalid_budget_exceeded_total) > 0` | an instance exceeded its invalid-token budget: for 24 hours no new bindings and no pushes to non-active bindings | abuse runbook, step 1 (`admin suspects`) |
