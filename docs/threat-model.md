@@ -224,10 +224,11 @@ fake card in someone else's name or a link to a phishing page.
 - Countermeasures: the manifest is a closed file set, and the icon, logo and artwork must be the HealthLog
   images, pinned by hash and checked twice (relay and wallet process), so a pass can never carry another
   brand; images in locale folders, which would replace them on a device in that language, are refused.
-  Registration is by invitation; signatures are limited per server (10 a minute and 200 a day in probation)
-  and relay-wide. Every signature is in the ledger (manifest hash, server, day; 400 days), so a reported
-  pass leads to the server that had it signed (`shasum -a 256 manifest.json`, `admin wallet lookup`), and
-  `admin wallet block` stops that server's Wallet use without touching its pushes; suspension and
+  Signatures are limited per server (10 a minute and 200 a day in probation) and relay-wide. Registration is
+  no barrier here: the hosted relay takes every server without an invite, and invite-only is a brake the
+  operator can switch on. Every signature is in the ledger (manifest hash, server, day; 400 days), so a
+  reported pass leads to the server that had it signed (`shasum -a 256 manifest.json`, `admin wallet lookup`),
+  and `admin wallet block` stops that server's Wallet use without touching its pushes; suspension and
   revocation stop it too.
 - Residual risk: within those limits a registered server can sign passes with texts of its choosing. Apple
   shows the pass as issued under the HealthLog team; that is the same trust as for the server's own users,
